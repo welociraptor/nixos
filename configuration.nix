@@ -16,6 +16,21 @@ let
   trackPackages = pkgs.writeShellScriptBin "track-packages" ''
     exec ${pkgs.python315}/bin/python3 /etc/track-packages.py "$@"
   '';
+
+  # `pkgvuln` matches those snapshots against NVD/OSV/KEV/EPSS advisories in the
+  # same database. It is a package directory rather than a single file, so it is
+  # copied into the store and put on PYTHONPATH (`-m pkgvuln` needs the parent).
+  # Copies only the .py files: the store keeps sources read-only, so anything
+  # copied wholesale (including __pycache__) cannot be cleaned up afterwards.
+  pkgvulnPy = pkgs.runCommand "pkgvuln-python" { } ''
+    mkdir -p $out/pkgvuln
+    cd ${./pkgvuln}
+    find . -name '*.py' -exec install -D -m 0444 {} "$out/pkgvuln/{}" \;
+  '';
+  pkgvuln = pkgs.writeShellScriptBin "pkgvuln" ''
+    export PYTHONPATH=${pkgvulnPy}
+    exec ${pkgs.python315}/bin/python3 -m pkgvuln "$@"
+  '';
 in
 {
   nix.settings.experimental-features = [ "nix-command" "flakes" ];
@@ -167,6 +182,7 @@ in
     python315
     sqlite
     trackPackages
+    pkgvuln
   ];
 
   # Python source for the `track-packages` command above.
@@ -187,6 +203,30 @@ in
     timerConfig = {
       OnCalendar = "weekly";
       Persistent = true;
+    };
+  };
+
+  # Vulnerability scan over the snapshot above. Kept in its own unit on purpose:
+  # it talks to NVD/OSV/CISA and downloads hundreds of megabytes, so it must not
+  # be able to make the snapshot unit fail. Exit code 2 means un-whitelisted
+  # findings, which is why the unit is allowed to fail loudly.
+  systemd.user.services.pkgvuln = {
+    description = "Match installed Nix packages against vulnerability advisories";
+    after = [ "track-packages.service" ];
+    serviceConfig = {
+      Type = "oneshot";
+      ExecStart = "${pkgvuln}/bin/pkgvuln run --nvd";
+      # The first NVD sync parses ~200 MB of gzipped feeds.
+      TimeoutStartSec = "1h";
+    };
+  };
+
+  systemd.user.timers.pkgvuln = {
+    wantedBy = [ "timers.target" ];
+    timerConfig = {
+      OnCalendar = "weekly";
+      Persistent = true;
+      RandomizedDelaySec = "1h";
     };
   };
 

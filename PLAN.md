@@ -1,0 +1,185 @@
+# Vulnerability scanning for `track-packages.py`
+
+Goal: turn the version snapshots that `track-packages.py` already records into
+actionable findings — which installed packages are affected by which advisories,
+what changed since the last snapshot, and what was fixed by an update.
+
+`track-packages.py` keeps working exactly as it does today. It stays the
+snapshotter; the `pkgvuln/` package owns advisory ingestion, matching and
+reporting, and writes into the **same** SQLite database (its own tables only).
+
+    python3 -m pkgvuln --help
+    python3 -m unittest pkgvuln.test_pkgvuln     # 43 tests, no network needed
+
+## Measured starting point
+
+From the live system (1,274 closure paths → 1,095 unique derivations):
+
+| class | count | matchable by |
+|---|---|---|
+| plain C/C++/CLI (`curl-8.22.0`) | 1,013 | NVD/CPE |
+| perl (`perl5.40-*`) | 52 | nothing useful (no CPAN feed) |
+| python (`python3.14-mako-1.4.1`) | 10 | OSV / PyPI |
+| other | 20 | — |
+
+## The finding that changed the plan
+
+The original plan started with "borrow vulnix's NVD/CPE matching" (steps 5, 6).
+That does not work on this machine, and the failure mode is dangerous:
+
+* **479 of 1,095 `.drv` files have been garbage collected** (measured:
+  602 present). vulnix parses `.drv` files, so it can only see 55% of the
+  system, and it skips the rest **silently** — a skipped package is
+  indistinguishable from a clean one.
+* Verified: `vulnix --json --no-requisites <output path>` returns `[]` for
+  packages with a collected derivation, exit code 0.
+* Dropping `--no-requisites` "fixes" the empty output but changes the
+  semantics: vulnix then scans the *build* closure of each deriver and reports
+  build-time-only inputs (e.g. binutils for everything).
+
+So NVD/CPE matching was moved to the front and implemented directly, using only
+the name+version that `track-packages.py` already recorded (no derivations
+needed → 100% coverage). vulnix survives as an **opt-in diagnostic** source that
+reports how much it could actually see.
+
+## Constraints that shaped the design
+
+- **Stdlib only.** `track-packages` runs under a bare `pkgs.python315`; no
+  `withPackages`. `urllib`, `gzip`, `json`, `sqlite3`, `tomllib` suffice.
+- **Same DB, separate tables.** No change to `track-packages.py`'s schema.
+- **No `nixpkgs` OSV ecosystem** — verified `{"code":3,"message":"invalid
+  ecosystem"}`. The Nix↔OSV namespace translation in `names.py` is mandatory.
+- **`meta.identifiers` is nearly empty** (121 files in the pinned nixpkgs;
+  `product` is just `toLower pname`). Not a usable CPE map.
+- **Multi-file install**: `environment.etc."track-packages.py"` is a single
+  file, so `pkgvuln` is installed by putting `./pkgvuln` on `PYTHONPATH`.
+
+## Steps
+
+`- [x]` = done, with the accepting test noted.
+
+### Phase 1 — end-to-end (done)
+
+- [x] **1. Package skeleton.** `python3 -m pkgvuln --help`; `python3 -m
+  unittest pkgvuln.test_pkgvuln`.
+- [x] **2. Schema (`db.py`).** `advisories`, `affected`, `matches`,
+  `osv_queries`, `feeds`, `vuln_meta`, all `IF NOT EXISTS`, plus a forward
+  migration for `feeds.payload`. Test: snapshot tables coexist.
+- [x] **3. Version semantics (`nixver.py`).** Port of Nix's
+  `nextComponent`/`componentsLT` (`src/libstore/names.cc`), a dotted-numeric
+  fast path with trailing-zero equality (`153.0` ≡ `153.0.0`), and
+  `upstream_version()` which strips `-r3` revisions and output suffixes and
+  rejects `unstable-*`. Test: 15 pairs checked against
+  `nix eval builtins.compareVersions`.
+- [x] **4. Namespace mapping (`names.py`).** `python3.X-*` → PyPI (PEP 503
+  canonical), nothing else — deliberately conservative. Test: real names from
+  the live snapshot; `python3-3.15.0_fish-completions` maps to nothing.
+- [x] **5. NVD ingester (`sources/nvd.py`).** `nvdcve-2.0-{modified,YYYY}.json.gz`
+  with ETag revalidation, CPE 2.3 parsing, `vulnerable: true` only, ranges and
+  exact versions, CVSS v2/v3/v4. Verified: 2026 archive → 86,383 advisories /
+  88,324 affected rows in 40 s.
+- [x] **6. CPE matcher (`match.py`).** Product candidates (literal, then
+  underscored) against `affected.product`, exact-version comparison with
+  trailing-zero tolerance, then range evaluation. 1,095 packages in 0.37 s
+  against 88k rows. Ignores vendor (accepts false positives, like vulnix);
+  documented in the module.
+- [x] **7. OSV (`sources/osv.py`).** `POST /v1/querybatch` (1000 per call,
+  aligned results, `{}` for a miss), cached per `(ecosystem, package, version)`
+  for 7 days, then `GET /v1/vulns/<id>` for summary/severity/aliases. Verified
+  live: 4 matches on this snapshot; aliases make the KEV/EPSS joins work.
+- [x] **8. Enrichment (`sources/kev.py`, `sources/epss.py`).** KEV and EPSS,
+  joined by id *and* alias. A 304 re-applies the cached payload, because new
+  advisories appear between feed updates (that is why `feeds.payload` exists).
+- [x] **9. Report (`report.py`).** `initial` / `introduced` / `carried` /
+  `fixed` classification, priority ordering (KEV > EPSS ≥ 0.1 > CVSS ≥ 7 >
+  severity), duplicate identifiers collapsed to one bug by CVE alias, text and
+  JSON output. Exit codes 2 / 1 / 0 (vulnix's contract).
+- [x] **10. Whitelist (TOML).** `~/.config/pkgvuln/whitelist.toml`, sections
+  `["pkg-version"]`, `["pkg"]`, `["*"]`, keys `cve`, `until`, `issue_url`,
+  `comment`. A `cve` list stops masking as soon as a new CVE appears; `until`
+  expires the rule on the given date.
+- [x] **11. CLI + units.** `sync | scan | report | run`; `run` = scan → sync →
+  report (order matters: enrichment applies to advisories that already exist).
+  `configuration.nix`: a weekly user service separate from `track-packages`, so
+  the network stage cannot fail the snapshot unit.
+
+### Phase 2 — improve the matcher (next)
+
+- [x] **12. Coverage reporting for vulnix** — `--vulnix` prints
+  `covered 602/1095 derivations; 479 have no .drv left`.
+- [ ] **13. Curated product/version overrides.** A data file mapping Nix
+  `pname` → `(vendor, product)` for the packages where the heuristic misses
+  (`libpng`→`png`, `openssl`→`openssl`, `gnutls`, `libxml2`, …). Highest-value
+  work: every entry is a permanent recall improvement. Keep it data, not code.
+- [ ] **14. Vendor-aware matching.** Use `affected.vendor` as a tie-breaker to
+  cut the false positives the current product-only match accepts. Needs the
+  overrides above to be useful.
+- [ ] **15. Patch-name suppression** (only possible for the 602 derivations
+  whose `.drv` survives): one `nix derivation show` for all paths → `env.patches`
+  → a `CVE-\d{4}-\d+` filename means "backported, do not report".
+- [ ] **16. Recover derivations.** `nix-store --realise` the `.drv` paths of the
+  snapshot before scanning, so vulnix/patch detection can see the whole system.
+  Only worth it if 13–15 show the drv content is needed.
+
+### Phase 3 — more ecosystems, only if they earn their keep
+
+- [ ] **17. npm/crates.io/Go mapping** behind the same `names.py` interface,
+  plus a user-supplied `--ecosystem-map`. Not default: bare `pname` → npm name
+  guesses are false-positive factories.
+- [ ] **18. OSV `GIT` mode** for `unstable-*` packages (map `src` rev → commit
+  ranges). The only path to advisories for projects that never cut releases.
+- [ ] **19. Refactor `track-packages.py`** into the package (shared
+  `roots.py`/`db.py`) so root discovery is not duplicated.
+
+## Layout
+
+    PLAN.md                  this file
+    pkgvuln/
+      __init__.py  __main__.py  cli.py
+      db.py        schema, connection, advisory/match writers
+      http.py      urllib wrapper: retries, ETag, gzip
+      nixver.py    Nix version comparison, upstream_version(), in_range()
+      names.py     pname -> (ecosystem, package, version)
+      match.py     CPE/product matching against `affected`
+      report.py    delta classification, whitelist, text/JSON
+      sources/
+        nvd.py     NVD JSON 2.0 feeds -> advisories + affected
+        osv.py     OSV querybatch + vuln details
+        vulnix.py  optional ingest of `vulnix --json` (partial coverage)
+        kev.py     CISA KEV catalogue
+        epss.py    FIRST EPSS scores
+        feeds.py   ETag + cached-payload fetch helper
+      test_pkgvuln.py
+
+## Usage
+
+    # once, then weekly
+    track-packages                                   # snapshot (unchanged)
+    python3 -m pkgvuln run --nvd                     # scan + sync + report
+
+    # useful individual commands
+    python3 -m pkgvuln sync --nvd --archives 2026    # one NVD archive only
+    python3 -m pkgvuln scan --no-osv                 # NVD/CPE only
+    python3 -m pkgvuln report --json | jq '.current'
+    python3 -m pkgvuln report -s                     # list whitelisted too
+    python3 -m pkgvuln scan --offline                # cached OSV answers only
+
+`NVD` sync downloads ~25–45 MB per archive (~200 MB gz for the default 6-year
+window) and keeps only product/version/range data, so the database grows by
+roughly 1 GB. Expect ~40 s per archive on first run and 304s afterwards.
+
+## Known limitations
+
+- **Vendor is ignored** in CPE matching → false positives for ambiguous product
+  names. Step 14.
+- **Build-vs-runtime closure**: matching uses the recorded runtime closure,
+  which is what is actually installed; build-time inputs are correctly excluded.
+- **`unstable-*` packages are unmatchable** by CPE or OSV release ranges. They
+  are counted, not guessed at. Step 18.
+- **NVD's enrichment backlog** means many recent CVEs have no CPE data and
+  cannot match — nothing a client-side matcher can fix.
+- **Only the first product candidate with a hit is used** (vulnix's rule), so a
+  package matching two NVD products is under-reported.
+- The DB is written by a *user* service, so `nix-store --gc --print-live`-style
+  root discovery is unavailable; roots come from `/run/current-system` and the
+  user profiles, as `track-packages.py` already does.
