@@ -107,13 +107,26 @@ reports how much it could actually see.
 
 - [x] **12. Coverage reporting for vulnix** — `--vulnix` prints
   `covered 602/1095 derivations; 479 have no .drv left`.
-- [ ] **13. Curated product/version overrides.** A data file mapping Nix
-  `pname` → `(vendor, product)` for the packages where the heuristic misses
-  (`libpng`→`png`, `openssl`→`openssl`, `gnutls`, `libxml2`, …). Highest-value
-  work: every entry is a permanent recall improvement. Keep it data, not code.
-- [ ] **14. Vendor-aware matching.** Use `affected.vendor` as a tie-breaker to
-  cut the false positives the current product-only match accepts. Needs the
-  overrides above to be useful.
+- [x] **13. Curated product/vendor overrides** — `pkgvuln/overrides.toml`,
+  loaded by `pkgvuln/overrides.py`, tried before the name heuristic. Two kinds
+  of entry, both evidence-based from the stored CPE data:
+  recall (`python3`→`python`, `nodejs`→`node.js`, `libtheora`→`theora`) and
+  precision (vendor allow-lists: `git` excludes `jenkins`, `zlib` excludes
+  `ruby-lang`, `orc` excludes `apache`, `snappy` excludes `knplabs`, …).
+  Measured on this snapshot: 13 false positives removed, and the `nodejs` alias
+  found a real one — Node 24 bundles brotli 1.2.0 and is inside the same
+  CVE-2026-111497 range. Blanket rules were checked and rejected: stripping
+  `lib` would map `libzip`→Info-ZIP `zip`, `libcamera`→Android's camera app,
+  `libcbor`→a .NET library.
+- [x] **13b. Whitelist non-findings** — `pkgvuln/whitelist.toml`, version-pinned
+  so entries expire by themselves on upgrade. Covers the false positives that
+  no vendor constraint can express: NVD range data that contradicts its own
+  prose (perl 5.42.3 is the fixed version), date-as-version CPE bounds,
+  Windows-only advisories, a mislabelled record (`game-music-emu`), a
+  Debian-packaging CVE and a `dbus-1` version-string artefact.
+- [x] **14. Vendor-aware matching.** Applied for packages with a curated
+  vendor list; unconstrained packages still match on product alone (a wrong
+  vendor is cheaper than a missed finding when we have no data to judge).
 - [ ] **15. Patch-name suppression** (only possible for the 602 derivations
   whose `.drv` survives): one `nix derivation show` for all paths → `env.patches`
   → a `CVE-\d{4}-\d+` filename means "backported, do not report".
@@ -142,6 +155,8 @@ reports how much it could actually see.
       names.py     pname -> (ecosystem, package, version)
       match.py     CPE/product matching against `affected`
       report.py    delta classification, whitelist, text/JSON
+      overrides.py overrides.toml  curated pname -> NVD vendor/product facts
+      whitelist.toml               version-pinned non-findings (data)
       sources/
         nvd.py     NVD JSON 2.0 feeds -> advisories + affected
         osv.py     OSV querybatch + vuln details
