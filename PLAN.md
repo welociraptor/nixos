@@ -93,7 +93,7 @@ reports how much it could actually see.
 - [x] **9. Report (`report.py`).** `initial` / `introduced` / `carried` /
   `fixed` classification, priority ordering (KEV > EPSS ≥ 0.1 > CVSS ≥ 7 >
   severity), duplicate identifiers collapsed to one bug by CVE alias, text and
-  JSON output. Exit codes 2 / 1 / 0 (vulnix's contract).
+  JSON output. Exit codes 0 / 2 / 3 (see 11b).
 - [x] **10. Whitelist (TOML).** `~/.config/pkgvuln/whitelist.toml`, sections
   `["pkg-version"]`, `["pkg"]`, `["*"]`, keys `cve`, `until`, `issue_url`,
   `comment`. A `cve` list stops masking as soon as a new CVE appears; `until`
@@ -180,6 +180,9 @@ roughly 1 GB. Expect ~40 s per archive on first run and 304s afterwards.
   cannot match — nothing a client-side matcher can fix.
 - **Only the first product candidate with a hit is used** (vulnix's rule), so a
   package matching two NVD products is under-reported.
+- **Never trust "0 matches" without checking that `affected` is populated**:
+  an empty advisory table reports zero findings. `match.scan` says so explicitly,
+  and `run` syncs NVD *before* scanning for exactly this reason.
 - The DB is written by a *user* service, so `nix-store --gc --print-live`-style
   root discovery is unavailable; roots come from `/run/current-system` and the
   user profiles, as `track-packages.py` already does.

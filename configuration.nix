@@ -218,6 +218,9 @@ in
       ExecStart = "${pkgvuln}/bin/pkgvuln run --nvd";
       # The first NVD sync parses ~200 MB of gzipped feeds.
       TimeoutStartSec = "1h";
+      # 2/3 mean "findings were reported", which is a successful scan. Exit 1 is
+      # left failing on purpose: that is a crash.
+      SuccessExitStatus = "0 2 3";
     };
   };
 
