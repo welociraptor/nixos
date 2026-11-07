@@ -216,6 +216,13 @@ in
         # Hold a logind sleep delay inhibitor and lock on PrepareForSleep, so
         # lid close / systemctl suspend lock too. No idle daemon needed.
         lock_before_suspend = true
+        # pam_u2f is first in the "login" stack, which Noctalia's lock screen
+        # authenticates against. By default Noctalia ignores Enter on an empty
+        # password, so key-only unlock would need a dummy character first; this
+        # lets "press Enter, touch the key" work (documented as the setting for
+        # security-key PAM stacks). Harmless here because the login stack has no
+        # pam_faillock, so failed empty submits cannot lock the account.
+        allow_empty_password = true
       '';
     };
 
@@ -386,11 +393,14 @@ in
   # control = "required" instead for touch + password (ordered key first, then
   # password).
   #
-  # "login" is what greetd substacks (services.greetd -> PAM service "greetd" ->
-  # "login"), so this covers the tuigreet login screen as well as the getty
-  # consoles; tuigreet renders the cue prompt itself. Enabled per-service rather
-  # than via security.pam.u2f.enable so su, polkit and Noctalia's lock screen
-  # keep their current password-only stacks.
+  # "login" is the stack greetd substacks (services.greetd -> PAM service
+  # "greetd" -> "login"), that the getty consoles use, and that Noctalia's lock
+  # screen authenticates against (hardcoded in its lock_screen.cpp), so all
+  # three accept the key. tuigreet renders the cue prompt itself; Noctalia's own
+  # PAM conversation discards PAM_TEXT_INFO, so there is no visible cue there
+  # and the touch is the only feedback. Enabled per-service rather than via
+  # security.pam.u2f.enable so su, polkit and the other PAM services keep their
+  # password-only stacks.
   security.pam.services = {
     sudo.u2f.enable = true;
     login.u2f.enable = true;

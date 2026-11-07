@@ -184,7 +184,10 @@ local function buildTree()
     }),
   }))
 
-  return ui.column({ gap = 4, padding = 10, fill = "surface_container/0.4" }, children)
+  -- The panel host gives the rendered tree its own flex item; without flexGrow
+  -- here the column shrinks to its content, leaving the scroll with no bounded
+  -- height to scroll inside.
+  return ui.column({ gap = 4, padding = 10, fill = "surface_container/0.4", flexGrow = 1 }, children)
 end
 
 local function draw()
