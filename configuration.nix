@@ -39,29 +39,17 @@ in
 {
   nix.settings.experimental-features = [ "nix-command" "flakes" ];
 
-  # brotli 1.2.0's decoder has a critical, actively exploited heap overflow
-  # (CVE-2026-111497, CISA KEV 2026-10-27), and it is reachable here through
-  # freetype (WOFF2 web fonts in Firefox/GTK/Qt) and curl (br content encoding).
-  # nixpkgs still ships 1.2.0; upstream fixed it in 1.2.1. The version check
-  # makes this a no-op as soon as the pinned nixpkgs catches up.
+  # brotli 1.2.0's decoder has CVE-2026-111497 (CISA KEV, 9.8), reachable here
+  # through freetype (WOFF2 web fonts) and curl (br content encoding). It is
+  # deliberately NOT overridden: brotli's hash feeds freetype, curl, gtk4,
+  # qtbase and nodejs, so the overlay forces firefox-unwrapped to be compiled
+  # from source - an unreliable multi-hour build on 4 cores and 7 GB of RAM.
+  # nixpkgs master already ships 1.2.1, so the fix arrives through the binary
+  # cache once nixos-unstable picks it up.
   nixpkgs.overlays = [
     (final: prev: {
-      brotli =
-        if lib.versionAtLeast prev.brotli.version "1.2.1" then
-          prev.brotli
-        else
-          prev.brotli.overrideAttrs (old: {
-            version = "1.2.1";
-            src = final.fetchFromGitHub {
-              owner = "google";
-              repo = "brotli";
-              tag = "v1.2.1";
-              hash = "sha256-llY72cYffDv0ugsH0p89xIPEbElV4L8u7U/Fe8hT3gI=";
-            };
-          });
-
       # pi-coding-agent is a leaf, and the only thing pulling pkgs.nodejs
-      # (24.21.0), whose vendored brotli 1.2.0 is CVE-2026-111497. `nodejs` is an
+      # (24.21.0), which vendors brotli 1.2.0 - the same CVE. `nodejs` is an
       # argument of buildNpmPackage rather than of the package, so the npm
       # builder has to be swapped instead of calling .override on the package.
       # Build it on the nodejs_26 that is already in the user profile: one
@@ -74,7 +62,6 @@ in
         };
     })
   ];
-
   imports =
     [ # Include the results of the hardware scan.
       ./hardware-configuration.nix
