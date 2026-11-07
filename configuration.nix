@@ -39,6 +39,29 @@ in
 {
   nix.settings.experimental-features = [ "nix-command" "flakes" ];
 
+  # brotli 1.2.0's decoder has a critical, actively exploited heap overflow
+  # (CVE-2026-111497, CISA KEV 2026-10-27), and it is reachable here through
+  # freetype (WOFF2 web fonts in Firefox/GTK/Qt) and curl (br content encoding).
+  # nixpkgs still ships 1.2.0; upstream fixed it in 1.2.1. The version check
+  # makes this a no-op as soon as the pinned nixpkgs catches up.
+  nixpkgs.overlays = [
+    (final: prev: {
+      brotli =
+        if lib.versionAtLeast prev.brotli.version "1.2.1" then
+          prev.brotli
+        else
+          prev.brotli.overrideAttrs (old: {
+            version = "1.2.1";
+            src = final.fetchFromGitHub {
+              owner = "google";
+              repo = "brotli";
+              tag = "v1.2.1";
+              hash = "sha256-llY72cYffDv0ugsH0p89xIPEbElV4L8u7U/Fe8hT3gI=";
+            };
+          });
+    })
+  ];
+
   imports =
     [ # Include the results of the hardware scan.
       ./hardware-configuration.nix
