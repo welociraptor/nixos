@@ -59,6 +59,19 @@ in
               hash = "sha256-llY72cYffDv0ugsH0p89xIPEbElV4L8u7U/Fe8hT3gI=";
             };
           });
+
+      # pi-coding-agent is a leaf, and the only thing pulling pkgs.nodejs
+      # (24.21.0), whose vendored brotli 1.2.0 is CVE-2026-111497. `nodejs` is an
+      # argument of buildNpmPackage rather than of the package, so the npm
+      # builder has to be swapped instead of calling .override on the package.
+      # Build it on the nodejs_26 that is already in the user profile: one
+      # derivation rebuilds and nodejs-24 leaves the closure.
+      pi-coding-agent =
+        final.callPackage "${final.path}/pkgs/by-name/pi/pi-coding-agent/package.nix" {
+          buildNpmPackage = final.buildNpmPackage.override {
+            nodejs = final.nodejs_26;
+          };
+        };
     })
   ];
 
