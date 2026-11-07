@@ -149,6 +149,7 @@ in
       libnotify
       noctalia
       nodejs_26
+      pam_u2f
       pi-coding-agent
       vim
     ];
@@ -377,21 +378,46 @@ in
   # (PAM service "login") plus the idle behaviors in ~/.config/noctalia/idle.toml.
   # No hyprlock/hypridle needed.
 
+  # Yubikey (U2F/FIDO) authentication for sudo and for console/greeter login.
+  # NixOS orders this rule before pam_unix, and "sufficient" means "accept the
+  # key, or fall through to the next module": touching the key authenticates
+  # without a password, while the account password keeps working. So neither a
+  # lost key nor an unregistered mapping can lock you out. Use
+  # control = "required" instead for touch + password (ordered key first, then
+  # password).
+  #
+  # "login" is what greetd substacks (services.greetd -> PAM service "greetd" ->
+  # "login"), so this covers the tuigreet login screen as well as the getty
+  # consoles; tuigreet renders the cue prompt itself. Enabled per-service rather
+  # than via security.pam.u2f.enable so su, polkit and Noctalia's lock screen
+  # keep their current password-only stacks.
+  security.pam.services = {
+    sudo.u2f.enable = true;
+    login.u2f.enable = true;
+  };
+  security.pam.u2f = {
+    control = "sufficient";
+    settings = {
+      # Remind the user to touch the key; otherwise pam_u2f waits silently.
+      cue = true;
+      cue_prompt = "Touch your Yubikey to authenticate";
+    };
+  };
+
   services.greetd = {
     enable = true;
     # tuigreet draws a TUI, so keep boot messages from clobbering it.
     useTextGreeter = true;
     settings = {
-      # greetd requires a default_session command even when initial_session is
-      # set. Without it greetd exits immediately with:
-      #   default_session contains no command
+      # Deliberately no `initial_session`: that is greetd's autologin, so the
+      # greeter never appeared. With only `default_session`, greetd starts
+      # tuigreet on VT1 and authentication goes through PAM service "greetd"
+      # (which substacks "login"), i.e. normal username/password login.
+      # `restart` defaults to true once initial_session is absent, so logging
+      # out of Hyprland returns to the greeter instead of a dead VT.
       default_session = {
         command = "${lib.getExe pkgs.tuigreet} --time --cmd 'uwsm start hyprland.desktop'";
         user = "greeter";
-      };
-      initial_session = {
-        command = "uwsm start hyprland.desktop";
-        user = "welociraptor";
       };
     };
   };
