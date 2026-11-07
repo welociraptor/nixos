@@ -10,7 +10,7 @@
 -- the bar only has one glyph and one number to show, so the tooltip and the
 -- panel carry the detail instead.
 
-local REFRESH_SECONDS = tonumber(noctalia.getConfig("interval")) or 300
+local REFRESH_SECONDS = tonumber(noctalia.getConfig("interval")) or 60
 local REPORT_COMMAND = noctalia.getConfig("command") or "pkgvuln-report"
 
 local GLYPH = {
@@ -26,6 +26,12 @@ local RANK = { exploited = 1, high = 2, normal = 3 }
 local report = nil
 local failure = nil
 local busy = false
+local busySince = 0
+
+-- A run that never calls back would otherwise wedge the widget forever: `busy`
+-- would stay set and every later tick would return early. Ten seconds is far
+-- beyond the 0.3 s the report takes.
+local STALL_MS = 10000
 
 local function summarise(data)
   local packages = data.current or {}
@@ -132,10 +138,11 @@ local function render()
 end
 
 local function refresh()
-  if busy then
+  if busy and (noctalia.nowMs() - busySince) < STALL_MS then
     return
   end
   busy = true
+  busySince = noctalia.nowMs()
 
   -- Argument array, not a shell string: the command comes from a setting.
   local started = noctalia.runAsync({ REPORT_COMMAND }, function(result)
@@ -169,6 +176,9 @@ local function refresh()
 end
 
 function update()
+  -- Also set here, not only at load: the docs' widget example does the same,
+  -- and a top-level call can be overwritten when the host attaches the entry.
+  noctalia.setUpdateInterval(REFRESH_SECONDS * 1000)
   refresh()
 end
 
@@ -182,7 +192,7 @@ function onIpc(event)
   end
 end
 
--- Poll on load as well, so the widget does not sit empty for one interval.
+-- Fill the widget immediately rather than after one interval.
 noctalia.setUpdateInterval(REFRESH_SECONDS * 1000)
 refresh()
 render()

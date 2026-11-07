@@ -13,7 +13,11 @@ local COLOR = { exploited = "error", high = "primary" }
 local report = nil
 local failure = nil
 local busy = false
+local busySince = 0
 local scanning = false
+
+-- See widget.luau: a run that never calls back must not wedge the panel.
+local STALL_MS = 10000
 
 local RANK = { exploited = 1, high = 2, normal = 3 }
 
@@ -188,10 +192,11 @@ local function draw()
 end
 
 local function readReport()
-  if busy then
+  if busy and (noctalia.nowMs() - busySince) < STALL_MS then
     return
   end
   busy = true
+  busySince = noctalia.nowMs()
   local started = noctalia.runAsync({ REPORT_COMMAND }, function(result)
     busy = false
     if result.exitCode ~= 0 then

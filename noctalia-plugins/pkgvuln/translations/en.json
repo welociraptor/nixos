@@ -1,6 +1,6 @@
 {
   "settings.interval.label": "Refresh interval",
-  "settings.interval.description": "Seconds between reads of the pkgvuln report. The report is a database query, so the default of 300 is cheap.",
+  "settings.interval.description": "Seconds between reads of the pkgvuln report. The report is a database query that takes ~0.3 s, so one minute is cheap.",
   "settings.command.label": "Report command",
   "settings.command.description": "Command that prints `pkgvuln report --json` on stdout. Noctalia runs it directly, without a shell."
 }
