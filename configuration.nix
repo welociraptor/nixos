@@ -161,8 +161,8 @@ in
     xdg.config.files."ghostty/config.ghostty" = {
       text = ''
         font-family = "JetBrains Mono"
-        font-size = 9
-        theme = "Catppuccin Mocha"
+        font-size = 8
+        theme = "TokyoNight Moon"
 
         window-padding-x = 8
         window-padding-y = 8
