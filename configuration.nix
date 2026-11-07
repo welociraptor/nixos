@@ -36,6 +36,12 @@ let
     exec ${pkgs.python315}/bin/python3 -P -m pkgvuln "$@"
   '';
 
+  # Both units below write the same SQLite database. The path is passed
+  # explicitly: a system unit has no XDG_DATA_HOME, so without it the scripts
+  # would fall back to $HOME/.local/share anyway, but a unit running as root
+  # would silently invent a second database under /root.
+  packageVersionsDb = "/home/welociraptor/.local/share/package-versions/packages.db";
+
   # Machine-readable report for the Noctalia widget. It reuses the whitelist the
   # systemd unit passes, so the widget cannot disagree with the unit about what
   # is a finding, and the plugin needs no store paths of its own. Exit 0/2/3 all
@@ -310,21 +316,41 @@ in
   # Python source for the `track-packages` command above.
   environment.etc."track-packages.py".source = ./track-packages.py;
 
-  # Snapshot installed package versions periodically so the database always
-  # reflects the current system. Run `track-packages --help` for options.
-  systemd.user.services.track-packages = {
+  # Snapshot installed package versions on every activation and daily, so the
+  # database always reflects the current system. Run `track-packages --help`
+  # for options.
+  #
+  # switch-to-configuration unconditionally restarts sysinit-reactivation.target
+  # on each `nixos-rebuild switch`/`test` (after /run/current-system has been
+  # flipped), which re-runs every unit required by it. That is the supported
+  # "on every activation" hook - system.activationScripts would run as root and
+  # before the generation switch, and restarting units from it is deprecated.
+  # `systemd.user` units cannot be triggered that way; they only start with the
+  # user's manager, so this has to be a system unit running as the user.
+  systemd.services.track-packages = {
     description = "Record installed Nix package versions to SQLite";
+    requiredBy = [ "sysinit-reactivation.target" ];
     serviceConfig = {
       Type = "oneshot";
-      ExecStart = "${trackPackages}/bin/track-packages";
+      # RemainAfterExit keeps the unit active so it can be stopped and re-run
+      # when sysinit-reactivation.target is restarted.
+      RemainAfterExit = true;
+      # The snapshot reads the user's Nix profiles, so it must run as that user.
+      User = "welociraptor";
+      Group = "users";
+      RequiresMountsFor = "/home/welociraptor";
+      ExecStart = "${trackPackages}/bin/track-packages --db ${packageVersionsDb}";
     };
   };
 
-  systemd.user.timers.track-packages = {
+  # The timer covers changes that do not produce a new generation (e.g.
+  # `nix profile install`, hjem file changes).
+  systemd.timers.track-packages = {
     wantedBy = [ "timers.target" ];
     timerConfig = {
-      OnCalendar = "weekly";
+      OnCalendar = "daily";
       Persistent = true;
+      RandomizedDelaySec = "1h";
     };
   };
 
@@ -332,12 +358,19 @@ in
   # it talks to NVD/OSV/CISA and downloads hundreds of megabytes, so it must not
   # be able to make the snapshot unit fail. Exit code 2 means un-whitelisted
   # findings, which is why the unit is allowed to fail loudly.
-  systemd.user.services.pkgvuln = {
+  systemd.services.pkgvuln = {
     description = "Match installed Nix packages against vulnerability advisories";
-    after = [ "track-packages.service" ];
+    # A system unit, because track-packages is one: ordering between units in
+    # different service managers is ignored. `wants` makes the scan pull in a
+    # snapshot instead of merely ordering after a unit that may not be queued.
+    wants = [ "track-packages.service" "network-online.target" ];
+    after = [ "track-packages.service" "network-online.target" ];
     serviceConfig = {
       Type = "oneshot";
-      ExecStart = "${pkgvuln}/bin/pkgvuln run --nvd -w ${./pkgvuln/whitelist.toml}";
+      User = "welociraptor";
+      Group = "users";
+      RequiresMountsFor = "/home/welociraptor";
+      ExecStart = "${pkgvuln}/bin/pkgvuln --db ${packageVersionsDb} run --nvd -w ${./pkgvuln/whitelist.toml}";
       # The first NVD sync parses ~200 MB of gzipped feeds.
       TimeoutStartSec = "1h";
       # 2/3 mean "findings were reported", which is a successful scan. Exit 1 is
@@ -346,7 +379,7 @@ in
     };
   };
 
-  systemd.user.timers.pkgvuln = {
+  systemd.timers.pkgvuln = {
     wantedBy = [ "timers.target" ];
     timerConfig = {
       OnCalendar = "weekly";
