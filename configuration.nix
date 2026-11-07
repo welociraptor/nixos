@@ -1,0 +1,278 @@
+# Edit this configuration file to define what should be installed on
+# your system. Help is available in the configuration.nix(5) man page, on
+# https://search.nixos.org/options and in the NixOS manual (`nixos-help`).
+
+{
+  config,
+  lib,
+  pkgs,
+  hyprfm,
+  ...
+}:
+
+let
+  # `track-packages` snapshots every package version in the Nix closures into
+  # a SQLite database. The Python source is installed as /etc/track-packages.py.
+  trackPackages = pkgs.writeShellScriptBin "track-packages" ''
+    exec ${pkgs.python315}/bin/python3 /etc/track-packages.py "$@"
+  '';
+in
+{
+  nix.settings.experimental-features = [ "nix-command" "flakes" ];
+
+  imports =
+    [ # Include the results of the hardware scan.
+      ./hardware-configuration.nix
+    ];
+
+  # Use the systemd-boot EFI boot loader.
+  boot.loader.systemd-boot.enable = true;
+  boot.loader.efi.canTouchEfiVariables = true;
+
+  # Use latest kernel.
+  boot.kernelPackages = pkgs.linuxPackages_latest;
+
+  # networking.hostName = "nixos"; # Define your hostname.
+
+  # Configure network connections interactively with nmcli or nmtui.
+  networking.networkmanager.enable = true;
+
+  # Set your time zone.
+  time.timeZone = "Europe/Helsinki";
+
+  # Configure network proxy if necessary
+  # networking.proxy.default = "http://user:password@proxy:port/";
+  # networking.proxy.noProxy = "127.0.0.1,localhost,internal.domain";
+
+  # Select internationalisation properties.
+  # i18n.defaultLocale = "en_US.UTF-8";
+  # console = {
+  #   font = "Lat2-Terminus16";
+  #   keyMap = "us";
+  #   useXkbConfig = true; # use xkb.options in tty.
+  # };
+
+  # Enable the X11 windowing system.
+  # services.xserver.enable = true;
+
+  # Configure keymap in X11
+  # services.xserver.xkb.layout = "us";
+  # services.xserver.xkb.options = "eurosign:e,caps:escape";
+
+  # Enable CUPS to print documents.
+  # services.printing.enable = true;
+
+  services.pipewire = {
+    enable = true;
+    pulse.enable = true;
+  };
+
+  services.libinput.enable = true;
+
+  # gvfs daemons are D-Bus-activated session services; they can't live in the
+  # hyprfm closure. Needed for sftp:// smb:// and mtp:// in the sidebar.
+  services.gvfs.enable = true;
+
+  services.power-profiles-daemon.enable = true;
+
+  services.upower.enable = true;
+
+  # Define a user account. Don't forget to set a password with ‘passwd’.
+  users.users.welociraptor = {
+    isNormalUser = true;
+    extraGroups = [ "wheel" ]; # Enable ‘sudo’ for the user.
+    shell = pkgs.fish;
+    packages = with pkgs; [
+      bat
+      curl
+      ghostty
+      git
+      herdr
+      hyprfm.packages.${pkgs.stdenv.hostPlatform.system}.default
+      jetbrains-mono
+      noctalia
+      nodejs_26
+      pi-coding-agent
+      vim
+    ];
+  };
+
+  hjem.users.welociraptor = {
+    enable = true;
+
+    xdg.config.files."ghostty/config.ghostty" = {
+      text = ''
+        font-family = "JetBrains Mono"
+        font-size = 9
+        theme = "Catppuccin Mocha"
+
+        window-padding-x = 8
+        window-padding-y = 8
+        background-opacity = 0.95
+        cursor-style = block
+
+        keybind = ctrl+shift+t=new_tab
+        keybind = ctrl+shift+w=close_surface
+      '';
+
+      # The file already exists as a regular file on this machine.
+      clobber = true;
+    };
+
+    # Noctalia reads every *.toml in ~/.config/noctalia/ and merges them, so
+    # idle + lock screen settings live here instead of a separate hypridle /
+    # hyprlock setup. Note: values written by Noctalia's own Settings UI land in
+    # ~/.local/state/noctalia/settings.toml and take priority over this file.
+    xdg.config.files."noctalia/idle.toml" = {
+      text = ''
+        # Screen saver: Noctalia's built-in idle manager and lock screen.
+        # Timeouts are in seconds.
+
+        [idle]
+        # Order the named behaviors are evaluated in; unlisted ones are appended.
+        behavior_order = ["lock", "screen-off", "suspend"]
+        # Dim a click-through overlay for this long before the action fires.
+        # 0 = run as soon as the compositor reports idle. Activity cancels it.
+        pre_action_fade_seconds = 2.0
+
+        # 5 min idle -> lock screen
+        [idle.behavior.lock]
+        timeout = 300
+        action = "lock"
+        enabled = true
+
+        # 5.5 min idle -> monitors off; any activity turns them back on
+        [idle.behavior.screen-off]
+        timeout = 330
+        action = "screen_off"
+        enabled = true
+
+        # 30 min idle -> lock, then suspend
+        [idle.behavior.suspend]
+        timeout = 1800
+        action = "lock_and_suspend"
+        enabled = true
+
+        [lockscreen]
+        enabled = true
+        # Hold a logind sleep delay inhibitor and lock on PrepareForSleep, so
+        # lid close / systemctl suspend lock too. No idle daemon needed.
+        lock_before_suspend = true
+      '';
+    };
+  };
+
+  # System-wide packages.
+  environment.systemPackages = with pkgs; [
+    python315
+    sqlite
+    trackPackages
+  ];
+
+  # Python source for the `track-packages` command above.
+  environment.etc."track-packages.py".source = ./track-packages.py;
+
+  # Snapshot installed package versions periodically so the database always
+  # reflects the current system. Run `track-packages --help` for options.
+  systemd.user.services.track-packages = {
+    description = "Record installed Nix package versions to SQLite";
+    serviceConfig = {
+      Type = "oneshot";
+      ExecStart = "${trackPackages}/bin/track-packages";
+    };
+  };
+
+  systemd.user.timers.track-packages = {
+    wantedBy = [ "timers.target" ];
+    timerConfig = {
+      OnCalendar = "weekly";
+      Persistent = true;
+    };
+  };
+
+  programs.fish.enable = true;
+
+  programs.hyprland = {
+    enable = true;
+    withUWSM = true;
+    xwayland.enable = true;
+  };
+
+  # Screen lock + idle handling come from Noctalia itself: its lock screen
+  # (PAM service "login") plus the idle behaviors in ~/.config/noctalia/idle.toml.
+  # No hyprlock/hypridle needed.
+
+  services.greetd = {
+    enable = true;
+    # tuigreet draws a TUI, so keep boot messages from clobbering it.
+    useTextGreeter = true;
+    settings = {
+      # greetd requires a default_session command even when initial_session is
+      # set. Without it greetd exits immediately with:
+      #   default_session contains no command
+      default_session = {
+        command = "${lib.getExe pkgs.tuigreet} --time --cmd 'uwsm start hyprland.desktop'";
+        user = "greeter";
+      };
+      initial_session = {
+        command = "uwsm start hyprland.desktop";
+        user = "welociraptor";
+      };
+    };
+  };
+
+  programs.firefox.enable = true;
+
+  # List packages installed in system profile.
+  # You can use https://search.nixos.org/ to find more packages (and options).
+  # environment.systemPackages = with pkgs; [
+  #   vim # Do not forget to add an editor to edit configuration.nix! The Nano editor is also installed by default.
+  #   wget
+  # ];
+
+
+  # Some programs need SUID wrappers, can be configured further or are
+  # started in user sessions.
+  # programs.mtr.enable = true;
+  # programs.gnupg.agent = {
+  #   enable = true;
+  #   enableSSHSupport = true;
+  # };
+
+  # List services that you want to enable:
+
+  # Enable the OpenSSH daemon.
+  # services.openssh.enable = true;
+
+  # Open ports in the firewall.
+  # networking.firewall.allowedTCPPorts = [ ... ];
+  # networking.firewall.allowedUDPPorts = [ ... ];
+  # Or disable the firewall altogether.
+  # networking.firewall.enable = false;
+
+  # Copy the NixOS configuration file and link it from the resulting system
+  # (/run/current-system/configuration.nix). This is useful in case you
+  # accidentally delete configuration.nix.
+  # system.copySystemConfiguration = true;
+
+  # This option defines the first version of NixOS you have installed on this particular machine,
+  # and is used to maintain compatibility with application data (e.g. databases) created on older NixOS versions.
+  #
+  # Most users should NEVER change this value after the initial install, for any reason,
+  # even if you've upgraded your system to a new NixOS release.
+  #
+  # This value does NOT affect the Nixpkgs version your packages and OS are pulled from,
+  # so changing it will NOT upgrade your system - see https://nixos.org/manual/nixos/stable/#sec-upgrading for how
+  # to actually do that.
+  #
+  # This value being lower than the current NixOS release does NOT mean your system is
+  # out of date, out of support, or vulnerable.
+  #
+  # Do NOT change this value unless you have manually inspected all the changes it would make to your configuration,
+  # and migrated your data accordingly.
+  #
+  # For more information, see `man configuration.nix` or https://nixos.org/manual/nixos/stable/options#opt-system.stateVersion .
+  system.stateVersion = "26.05"; # Did you read the comment?
+
+}
+
