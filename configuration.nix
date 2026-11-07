@@ -136,7 +136,7 @@ in
   # Define a user account. Don't forget to set a password with ‘passwd’.
   users.users.welociraptor = {
     isNormalUser = true;
-    extraGroups = [ "wheel" ]; # Enable ‘sudo’ for the user.
+    extraGroups = [ "wheel" "networkmanager" ];
     shell = pkgs.fish;
     packages = with pkgs; [
       bat
@@ -258,6 +258,36 @@ in
       # The file already exists as a regular file on this machine.
       clobber = true;
     };
+
+    # Herdr's config. `delivery = "system"` makes the TUI client report
+    # "<agent> finished" / "<agent> needs attention" for background agents
+    # through notify-send, which Noctalia picks up as the session's
+    # org.freedesktop.Notifications owner. Popups are suppressed for the
+    # tab you are looking at, so this only fires for work you are not watching.
+    xdg.config.files."herdr/config.toml" = {
+      text = ''
+        onboarding = false
+
+        [keys]
+        previous_tab = "alt+shift+tab"
+        next_tab = "alt+tab"
+
+        [ui]
+        prompt_new_tab_name = false
+
+        # off | herdr | terminal | system. `system` = notify-send -> Noctalia.
+        [ui.toast]
+        delivery = "system"
+        # Wait a moment before notifying, so a pane that flips back to working
+        # (or a completion you immediately return to) does not pop up.
+        delay_seconds = 1
+      '';
+      # The file already exists as a regular file on this machine. Herdr writes
+      # to it itself (onboarding flag, theme, sound and toast toggles from its
+      # settings UI); those writes cannot land on a store symlink, so change
+      # such values here instead of in the TUI.
+      clobber = true;
+    };
   };
 
   # System-wide packages.
@@ -323,6 +353,24 @@ in
     enable = true;
     withUWSM = true;
     xwayland.enable = true;
+  };
+
+  # Polkit authentication agent. Nothing was registered to answer polkit's
+  # `auth` requests, so they fail immediately instead of showing a password
+  # dialog (nmcli said "Insufficient privileges" rather than prompting).
+  # hyprpolkitagent ships its unit in share/systemd/user, which
+  # `systemd.packages` does not pick up, so the unit is declared here.
+  systemd.user.services.hyprpolkitagent = {
+    description = "Hyprland Polkit Authentication Agent";
+    partOf = [ "graphical-session.target" ];
+    after = [ "graphical-session.target" ];
+    wantedBy = [ "graphical-session.target" ];
+    serviceConfig = {
+      ExecStart = "${pkgs.hyprpolkitagent}/libexec/hyprpolkitagent";
+      Slice = "session.slice";
+      TimeoutStopSec = "5s";
+      Restart = "on-failure";
+    };
   };
 
   # Screen lock + idle handling come from Noctalia itself: its lock screen
