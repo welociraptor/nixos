@@ -20,16 +20,20 @@ let
   # `pkgvuln` matches those snapshots against NVD/OSV/KEV/EPSS advisories in the
   # same database. It is a package directory rather than a single file, so it is
   # copied into the store and put on PYTHONPATH (`-m pkgvuln` needs the parent).
-  # Copies only the .py files: the store keeps sources read-only, so anything
-  # copied wholesale (including __pycache__) cannot be cleaned up afterwards.
+  # Copies only the source and data files: the store keeps sources read-only,
+  # so anything copied wholesale (including __pycache__) cannot be cleaned up.
+  # overrides.toml is package data (loaded next to pkgvuln/overrides.py).
   pkgvulnPy = pkgs.runCommand "pkgvuln-python" { } ''
     mkdir -p $out/pkgvuln
     cd ${./pkgvuln}
     find . -name '*.py' -exec install -D -m 0444 {} "$out/pkgvuln/{}" \;
+    find . -name '*.toml' -exec install -D -m 0444 {} "$out/pkgvuln/{}" \;
   '';
   pkgvuln = pkgs.writeShellScriptBin "pkgvuln" ''
     export PYTHONPATH=${pkgvulnPy}
-    exec ${pkgs.python315}/bin/python3 -m pkgvuln "$@"
+    # -P: do not prepend the working directory to sys.path, otherwise a checkout
+    # containing ./pkgvuln/ shadows the installed one.
+    exec ${pkgs.python315}/bin/python3 -P -m pkgvuln "$@"
   '';
 in
 {
@@ -215,7 +219,7 @@ in
     after = [ "track-packages.service" ];
     serviceConfig = {
       Type = "oneshot";
-      ExecStart = "${pkgvuln}/bin/pkgvuln run --nvd";
+      ExecStart = "${pkgvuln}/bin/pkgvuln run --nvd -w ${./pkgvuln/whitelist.toml}";
       # The first NVD sync parses ~200 MB of gzipped feeds.
       TimeoutStartSec = "1h";
       # 2/3 mean "findings were reported", which is a successful scan. Exit 1 is
