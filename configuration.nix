@@ -255,6 +255,7 @@ in
         [bar.default]
         scale =  0.85
         margin_ends = 0
+        radius = 0
 
         # widgets
         widget_spacing = 8
