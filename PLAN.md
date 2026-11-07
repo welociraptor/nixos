@@ -201,3 +201,26 @@ roughly 1 GB. Expect ~40 s per archive on first run and 304s afterwards.
 - The DB is written by a *user* service, so `nix-store --gc --print-live`-style
   root discovery is unavailable; roots come from `/run/current-system` and the
   user profiles, as `track-packages.py` already does.
+## Phase 3 - Surface the findings (Noctalia widget)
+
+The report is only useful if it is visible without remembering to run a command.
+
+- [x] **20. `pkgvuln-report` wrapper.** `pkgvuln report --json` with the unit's
+      whitelist, exit code normalised to 0 (0/2/3 all mean "a report exists").
+      One command keeps the widget and the unit from disagreeing.
+- [x] **21. Noctalia plugin** (`noctalia-plugins/pkgvuln/`): `plugin.toml`
+      (`plugin_api = 24`), a `[[widget]]` entry and a `[[panel]]` entry. Luau,
+      because that is the only scripting Noctalia 5.x accepts; the plugin is
+      installed through hjem into `~/.local/share/noctalia/plugins/pkgvuln`,
+      which Noctalia discovers as its built-in "local" source.
+- [x] **22. Bar widget** = one glyph + the package count, red when an advisory is
+      in CISA KEV, plus a tooltip listing the worst six packages. Click opens
+      the panel.
+- [x] **23. Panel** = worst-first list of packages, advisory id / CVSS / KEV per
+      row, `Rescan` (`pkgvuln scan`) and `Reload` buttons, click-to-copy the CVE.
+
+Not planned, on purpose:
+
+- **No polling of NVD from the widget.** It reads the database the weekly unit
+  writes; a widget that syncs NVD on open would turn a 0.3 s query into a
+  200 MB download and duplicate the unit's job.

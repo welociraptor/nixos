@@ -35,6 +35,20 @@ let
     # containing ./pkgvuln/ shadows the installed one.
     exec ${pkgs.python315}/bin/python3 -P -m pkgvuln "$@"
   '';
+
+  # Machine-readable report for the Noctalia widget. It reuses the whitelist the
+  # systemd unit passes, so the widget cannot disagree with the unit about what
+  # is a finding, and the plugin needs no store paths of its own. Exit 0/2/3 all
+  # mean "a report was produced" (clean / findings / whitelisted only); anything
+  # else is a failure the widget shows instead of a stale number.
+  pkgvulnReport = pkgs.writeShellScriptBin "pkgvuln-report" ''
+    ${pkgvuln}/bin/pkgvuln report --json -w ${./pkgvuln/whitelist.toml} "$@"
+    status=$?
+    case "$status" in
+      0|2|3) exit 0 ;;
+      *) exit "$status" ;;
+    esac
+  '';
 in
 {
   nix.settings.experimental-features = [ "nix-command" "flakes" ];
@@ -203,6 +217,47 @@ in
         lock_before_suspend = true
       '';
     };
+
+    # Noctalia plugin: a bar widget showing how many installed packages pkgvuln
+    # matched, and a panel listing them. Noctalia discovers plugins dropped into
+    # its data dir as the built-in "local" source, so no source has to be
+    # registered; enabling the plugin and placing the widget happen in
+    # config.toml below. The .luau files stay store symlinks, which means the
+    # plugin's hot-reload never fires - edits arrive by rebuilding, like the
+    # rest of this configuration.
+    xdg.data.files = {
+      "noctalia/plugins/pkgvuln/plugin.toml".source = ./noctalia-plugins/pkgvuln/plugin.toml;
+      "noctalia/plugins/pkgvuln/widget.luau".source = ./noctalia-plugins/pkgvuln/widget.luau;
+      "noctalia/plugins/pkgvuln/panel.luau".source = ./noctalia-plugins/pkgvuln/panel.luau;
+      "noctalia/plugins/pkgvuln/translations/en.json".source =
+        ./noctalia-plugins/pkgvuln/translations/en.json;
+    };
+
+    # Noctalia's own config. `[plugins].enabled` is the declarative half of
+    # plugin activation; the shell may write an app-owned override to
+    # ~/.local/state/noctalia/settings.toml when a plugin is toggled in the GUI.
+    xdg.config.files."noctalia/config.toml" = {
+      text = ''
+        [bar.default]
+        scale =  0.85
+        margin_ends = 0
+
+        # widgets
+        widget_spacing = 8
+        start = ["session", "launcher", "workspaces"]
+        center = []
+        end    = ["notifications", "pkgvuln", "battery", "control-center", "clock"]
+
+        # Named instance of the pkgvuln plugin's bar widget.
+        [widget.pkgvuln]
+        type = "welociraptor/pkgvuln:status"
+
+        [plugins]
+        enabled = ["welociraptor/pkgvuln"]
+      '';
+      # The file already exists as a regular file on this machine.
+      clobber = true;
+    };
   };
 
   # System-wide packages.
@@ -211,6 +266,7 @@ in
     sqlite
     trackPackages
     pkgvuln
+    pkgvulnReport
   ];
 
   # Python source for the `track-packages` command above.

@@ -1,0 +1,36 @@
+id          = "welociraptor/pkgvuln"
+name        = "pkgvuln"
+version     = "1.0.0"
+# 24 = direct-argv runAsync; 9 = closure callbacks. Nothing newer is used.
+plugin_api  = 24
+author      = "welociraptor"
+license     = "MIT"
+icon        = "shield-check"
+description = "Installed Nix packages that pkgvuln matched to a known advisory."
+dependencies = ["pkgvuln"]
+
+[[setting]]
+key             = "interval"
+type            = "int"
+label_key       = "settings.interval.label"
+description_key = "settings.interval.description"
+default         = 300
+min             = 30
+max             = 86400
+
+[[setting]]
+key             = "command"
+type            = "string"
+label_key       = "settings.command.label"
+description_key = "settings.command.description"
+default         = "pkgvuln-report"
+
+[[widget]]
+id    = "status"
+entry = "widget.luau"
+
+[[panel]]
+id     = "details"
+entry  = "panel.luau"
+width  = 560
+height = 420
