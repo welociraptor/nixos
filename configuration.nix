@@ -132,6 +132,7 @@ in
       herdr
       hyprfm.packages.${pkgs.stdenv.hostPlatform.system}.default
       jetbrains-mono
+      libnotify
       noctalia
       nodejs_26
       pi-coding-agent
