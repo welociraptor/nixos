@@ -288,6 +288,9 @@ in
         # Wait a moment before notifying, so a pane that flips back to working
         # (or a completion you immediately return to) does not pop up.
         delay_seconds = 1
+
+        [worktrees]
+        directory = "~/Repositories/.worktrees"
       '';
       # The file already exists as a regular file on this machine. Herdr writes
       # to it itself (onboarding flag, theme, sound and toast toggles from its
