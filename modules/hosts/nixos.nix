@@ -14,7 +14,9 @@ in
     imports = [
       inputs.hjem.nixosModules.default
       ../../configuration.nix
-      ../../hardware-configuration.nix
+      # Underscore-prefixed paths are skipped by import-tree: the generated
+      # hardware scan is a plain NixOS module, not a flake-parts module.
+      ./_nixos/hardware.nix
     ];
   };
 
