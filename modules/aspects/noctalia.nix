@@ -64,13 +64,13 @@
     # rest of this configuration.
     hjem.users.welociraptor.xdg.data.files = {
       "noctalia/plugins/pkgvuln/plugin.toml".source =
-        ../../noctalia-plugins/pkgvuln/plugin.toml;
+        ./noctalia/plugins/pkgvuln/plugin.toml;
       "noctalia/plugins/pkgvuln/widget.luau".source =
-        ../../noctalia-plugins/pkgvuln/widget.luau;
+        ./noctalia/plugins/pkgvuln/widget.luau;
       "noctalia/plugins/pkgvuln/panel.luau".source =
-        ../../noctalia-plugins/pkgvuln/panel.luau;
+        ./noctalia/plugins/pkgvuln/panel.luau;
       "noctalia/plugins/pkgvuln/translations/en.json".source =
-        ../../noctalia-plugins/pkgvuln/translations/en.json;
+        ./noctalia/plugins/pkgvuln/translations/en.json;
     };
 
     # Noctalia's own config. `[plugins].enabled` is the declarative half of

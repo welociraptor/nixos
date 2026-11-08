@@ -22,7 +22,7 @@
       # mean "a report was produced" (clean / findings / whitelisted only); anything
       # else is a failure the widget shows instead of a stale number.
       pkgvulnReport = pkgs.writeShellScriptBin "pkgvuln-report" ''
-        ${pkgvulnPackage}/bin/pkgvuln report --json -w ${../../pkgvuln-whitelist.toml} "$@"
+        ${pkgvulnPackage}/bin/pkgvuln report --json -w ${./pkgvuln/whitelist.toml} "$@"
         status=$?
         case "$status" in
           0|2|3) exit 0 ;;
@@ -104,7 +104,7 @@
           # system closure - the same cost as nixpkgs.flake.setNixPath. It is shared
           # by every generation built from the same pin and collected with the
           # oldest one.
-          ExecStart = "${pkgvulnPackage}/bin/pkgvuln --db ${packageVersionsDb} run --nvd --verify-store-paths --nixpkgs ${pkgs.path} -w ${../../pkgvuln-whitelist.toml}";
+          ExecStart = "${pkgvulnPackage}/bin/pkgvuln --db ${packageVersionsDb} run --nvd --verify-store-paths --nixpkgs ${pkgs.path} -w ${./pkgvuln/whitelist.toml}";
           # The first NVD sync parses ~200 MB of gzipped feeds; a revalidation re-
           # applies the cached payload, so a run takes minutes rather than seconds.
           TimeoutStartSec = "1h";

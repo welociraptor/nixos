@@ -8,7 +8,7 @@
     # the store symlink below is what makes /reload work. Theme name is
     # "tokyo-night"; select it in /settings -> Theme.
     hjem.users.welociraptor.files.".pi/agent/themes/tokyo-night.json" = {
-      source = ../../pi/themes/tokyo-night.json;
+      source = ./pi/themes/tokyo-night.json;
       # The file already exists as a regular file on this machine.
       clobber = true;
     };
