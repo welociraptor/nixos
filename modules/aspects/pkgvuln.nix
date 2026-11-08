@@ -53,6 +53,9 @@
       systemd.services.pkgvuln-snapshot = {
         description = "Record installed Nix package versions to SQLite";
         requiredBy = [ "sysinit-reactivation.target" ];
+        # RequiresMountsFor belongs in [Unit]; declared under serviceConfig it
+        # lands in [Service] and systemd ignores it with a warning.
+        unitConfig.RequiresMountsFor = "/home/welociraptor";
         serviceConfig = {
           Type = "oneshot";
           # RemainAfterExit keeps the unit active so it can be stopped and re-run
@@ -61,7 +64,6 @@
           # The snapshot reads the user's Nix profiles, so it must run as that user.
           User = "welociraptor";
           Group = "users";
-          RequiresMountsFor = "/home/welociraptor";
           ExecStart = "${pkgvulnPackage}/bin/pkgvuln snapshot --db ${packageVersionsDb}";
         };
       };
@@ -89,11 +91,11 @@
         # snapshot instead of merely ordering after a unit that may not be queued.
         wants = [ "pkgvuln-snapshot.service" "network-online.target" ];
         after = [ "pkgvuln-snapshot.service" "network-online.target" ];
+        unitConfig.RequiresMountsFor = "/home/welociraptor";
         serviceConfig = {
           Type = "oneshot";
           User = "welociraptor";
           Group = "users";
-          RequiresMountsFor = "/home/welociraptor";
           # `run` ends with the nixpkgs version check. `pkgs.path` is this system's
           # own pin, so the comparison is against what the flake actually builds;
           # without --nixpkgs the check would depend on the working directory of the
