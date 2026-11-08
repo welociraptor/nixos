@@ -1,17 +1,28 @@
 {
   inputs,
+  config,
   ...
 }:
+let
+  aspects = config.flake.modules.nixos;
+in
 {
+  # The machine's own module. It owns only what makes this machine itself:
+  # hardware, host facts, and the list of aspects it borrows. Everything else
+  # lives in ../aspects and is pulled in here by name.
+  flake.modules.nixos.host-nixos = {
+    imports = [
+      inputs.hjem.nixosModules.default
+      ../../configuration.nix
+      ../../hardware-configuration.nix
+    ];
+  };
+
   flake.nixosConfigurations.nixos = inputs.nixpkgs.lib.nixosSystem {
     specialArgs = {
       inherit (inputs) hyprfm pkgvuln;
     };
 
-    modules = [
-      inputs.hjem.nixosModules.default
-      ../../configuration.nix
-      ../../hardware-configuration.nix
-    ];
+    modules = [ aspects.host-nixos ];
   };
 }
