@@ -29,6 +29,7 @@ in
       aspects.herdr
       aspects.pi
       aspects.noctalia
+      aspects.pkgvuln
       inputs.hjem.nixosModules.default
       ../../configuration.nix
       # Underscore-prefixed paths are skipped by import-tree: the generated
