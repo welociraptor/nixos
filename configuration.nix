@@ -37,40 +37,9 @@ let
   '';
 in
 {
-  # Use the systemd-boot EFI boot loader.
-  boot.loader.systemd-boot.enable = true;
-  boot.loader.efi.canTouchEfiVariables = true;
-
-  # Use latest kernel.
-  boot.kernelPackages = pkgs.linuxPackages_latest;
-
-  # networking.hostName = "nixos"; # Define your hostname.
-
-  # Configure network connections interactively with nmcli or nmtui.
-  networking.networkmanager.enable = true;
-
-  # Set your time zone.
-  time.timeZone = "Europe/Helsinki";
-
-  # Enable CUPS to print documents.
-  # services.printing.enable = true;
-
-  services.pipewire = {
-    enable = true;
-    pulse.enable = true;
-  };
-
-  services.libinput.enable = true;
-
   # gvfs daemons are D-Bus-activated session services; they can't live in the
   # hyprfm closure. Needed for sftp:// smb:// and mtp:// in the sidebar.
   services.gvfs.enable = true;
-
-  services.power-profiles-daemon.enable = true;
-
-  services.upower.enable = true;
-
-  services.logind.settings.Login.HandleLidSwitch = "suspend";
 
   # Define a user account. Don't forget to set a password with ‘passwd’.
   users.users.welociraptor = {
