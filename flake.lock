@@ -58,6 +58,26 @@
         "type": "github"
       }
     },
+    "pkgvuln": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1794134263,
+        "narHash": "sha256-woDB1QwoldLnFvaVWoLl9JCcg0X+m+AeZuSZtyfBvmA=",
+        "owner": "welociraptor",
+        "repo": "pkgvuln",
+        "rev": "44e9efa1810cd954575394187ad0de56eff9b58f",
+        "type": "github"
+      },
+      "original": {
+        "owner": "welociraptor",
+        "repo": "pkgvuln",
+        "type": "github"
+      }
+    },
     "quill": {
       "flake": false,
       "locked": {
@@ -96,7 +116,8 @@
       "inputs": {
         "hjem": "hjem",
         "hyprfm": "hyprfm",
-        "nixpkgs": "nixpkgs"
+        "nixpkgs": "nixpkgs",
+        "pkgvuln": "pkgvuln"
       }
     }
   },
