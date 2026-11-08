@@ -144,6 +144,28 @@ reports how much it could actually see.
 - [ ] **19. Refactor `track-packages.py`** into the package (shared
   `roots.py`/`db.py`) so root discovery is not duplicated.
 
+### Phase 4 — version drift
+
+- [x] **20. Outdated detection (`outdated.py`).** `nix-env -qa --json` per pin,
+  cached in `nixpkgs_pins`/`nixpkgs_attrs` (104 900 attributes, ~75 s, 26 MB on
+  this machine), compared against `pkgs.<pname>` with `nixver.compare` after
+  `nixver.strip_variants()` removes derivation-variant markers. Measured: 644
+  current / 5 candidates / 6 newer than the pin / 453 unmappable, from 1108
+  rows. Layer 2 (`--verify-store-paths`) re-evaluates the candidates with
+  `--out-path` and joins `packages.store_path`: 9 of the 11 candidate names are
+  exactly what the pin builds under another attribute (`boost189`, `db4`,
+  `nss_latest`, `linux_7_3`, ...), leaving `dbus-1` (a `makeDBusConf`
+  name/version split, reported `unsure`) and `linux-modules` (not built by the
+  pin). Test: `OutdatedTest` with a miniature nixpkgs made of these cases.
+
+  Two things were learned the hard way and are encoded in the module:
+  `nix-env`'s filter is matched against the **pname**, not the attribute path
+  (one expression selects every version line of a package), and the filter is a
+  *command line argument*, so a `^(a|b|...)$` for 1000 names dies with `E2BIG`
+  (hence `BATCH = 200`). `re.escape` cannot build the filter either: it escapes
+  `-` as `\-`, which nix rejects with "Invalid escape in regular expression"
+  after a full evaluation.
+
 ## Layout
 
     PLAN.md                  this file
@@ -151,9 +173,11 @@ reports how much it could actually see.
       __init__.py  __main__.py  cli.py
       db.py        schema, connection, advisory/match writers
       http.py      urllib wrapper: retries, ETag, gzip
-      nixver.py    Nix version comparison, upstream_version(), in_range()
+      nixver.py    Nix version comparison, upstream_version(), in_range(),
+                   strip_variants() for derivation-variant markers
       names.py     pname -> (ecosystem, package, version)
       match.py     CPE/product matching against `affected`
+      outdated.py  installed versions vs the nixpkgs pin (two layers)
       report.py    delta classification, whitelist, text/JSON
       overrides.py overrides.toml  curated pname -> NVD vendor/product facts
       whitelist.toml               version-pinned non-findings (data)
@@ -179,6 +203,11 @@ reports how much it could actually see.
     python3 -m pkgvuln report -s                     # list whitelisted too
     python3 -m pkgvuln scan --offline                # cached OSV answers only
 
+    # version drift: what has a newer version in nixpkgs?
+    python3 -m pkgvuln outdated                      # flake in $PWD, or --nixpkgs PATH
+    python3 -m pkgvuln outdated --verify-store-paths # drop alternate version lines
+    python3 -m pkgvuln outdated --json | jq '.outdated'
+
 `NVD` sync downloads ~25–45 MB per archive (~200 MB gz for the default 6-year
 window) and keeps only product/version/range data, so the database grows by
 roughly 1 GB. Expect ~40 s per archive on first run and 304s afterwards.
@@ -195,6 +224,11 @@ roughly 1 GB. Expect ~40 s per archive on first run and 304s afterwards.
   cannot match — nothing a client-side matcher can fix.
 - **Only the first product candidate with a hit is used** (vulnix's rule), so a
   package matching two NVD products is under-reported.
+- **`pname` is not an attribute path** (`gtk+3` is `pkgs.gtk3`, `gssdp` is
+  `gssdp_1_6`, `db4` has pname `db`), so `outdated` cannot map 453 of 1108 rows
+  by name; those are closure entries that are not packages (`X-Restart-Triggers-*`,
+  `unit-*`, `etc-*`) or names with several or no top-level attributes. The
+  store-path check resolves the ones that matter (the candidates).
 - **Never trust "0 matches" without checking that `affected` is populated**:
   an empty advisory table reports zero findings. `match.scan` says so explicitly,
   and `run` syncs NVD *before* scanning for exactly this reason.
