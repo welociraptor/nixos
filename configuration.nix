@@ -119,6 +119,7 @@ in
       pam_u2f
       pi-coding-agent
       vim
+      wl-clipboard
     ];
   };
 
