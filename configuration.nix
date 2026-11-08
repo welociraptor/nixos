@@ -347,37 +347,6 @@ in
   # (PAM service "login") plus the idle behaviors in ~/.config/noctalia/idle.toml.
   # No hyprlock/hypridle needed.
 
-  # Yubikey (U2F/FIDO) authentication for sudo and for console/greeter login.
-  # NixOS orders this rule before pam_unix, and "sufficient" means "accept the
-  # key, or fall through to the next module": touching the key authenticates
-  # without a password, while the account password keeps working. So neither a
-  # lost key nor an unregistered mapping can lock you out. Use
-  # control = "required" instead for touch + password (ordered key first, then
-  # password).
-  #
-  # "login" is the stack greetd substacks (services.greetd -> PAM service
-  # "greetd" -> "login"), that the getty consoles use, and that Noctalia's lock
-  # screen authenticates against (hardcoded in its lock_screen.cpp), so all
-  # three accept the key. tuigreet renders the cue prompt itself; Noctalia's own
-  # PAM conversation discards PAM_TEXT_INFO, so there is no visible cue there
-  # and the touch is the only feedback. Enabled per-service rather than via
-  # security.pam.u2f.enable so su, polkit and the other PAM services keep their
-  # password-only stacks.
-  security.pam.services = {
-    sudo.u2f.enable = true;
-    login.u2f.enable = true;
-  };
-  security.pam.u2f = {
-    control = "sufficient";
-    settings = {
-      # Remind the user to touch the key; otherwise pam_u2f waits silently.
-      cue = true;
-      cue_prompt = "Touch your Yubikey to authenticate";
-    };
-  };
-  # Userspace FIDO2 access
-  services.udev.packages = [ pkgs.yubikey-personalization ];
-
   services.greetd = {
     enable = true;
     # tuigreet draws a TUI, so keep boot messages from clobbering it.
@@ -394,24 +363,6 @@ in
         user = "greeter";
       };
     };
-  };
-
-  programs.firefox = {
-    enable = true;
-
-    # Firefox renders through freetype, which links brotli 1.2.0 - the decoder
-    # with CVE-2026-111497 (CISA KEV, 9.8). Overriding brotli would force a
-    # from-source firefox build here, so the reachable path is closed instead:
-    # downloadable fonts are how web content feeds attacker-controlled bytes to
-    # that decoder (WOFF2 is brotli-compressed). Verified against the 159
-    # omni.ja: gfx.downloadable_fonts.enabled is the only such pref, there is no
-    # woff2-only switch. Trade-off: sites relying on webfonts fall back to
-    # system fonts until nixpkgs ships brotli 1.2.1.
-    preferences."gfx.downloadable_fonts.enabled" = false;
-
-    # "default" rather than the module's "locked", so this can be flipped back
-    # in about:config without a rebuild once the brotli fix lands.
-    preferencesStatus = "default";
   };
 
   # Some programs need SUID wrappers, can be configured further or are

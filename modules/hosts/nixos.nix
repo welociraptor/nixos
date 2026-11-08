@@ -18,6 +18,8 @@ in
       aspects.network
       aspects.audio
       aspects.hardware-support
+      aspects.security
+      aspects.firefox
       inputs.hjem.nixosModules.default
       ../../configuration.nix
       # Underscore-prefixed paths are skipped by import-tree: the generated
