@@ -336,10 +336,11 @@ in
     };
   };
 
-  # Vulnerability scan over the snapshot above. Kept in its own unit on purpose:
-  # it talks to NVD/OSV/CISA and downloads hundreds of megabytes, so it must not
-  # be able to make the snapshot unit fail. Exit code 2 means un-whitelisted
-  # findings, which is why the unit is allowed to fail loudly.
+  # Vulnerability scan over the snapshot above, plus the nixpkgs version check.
+  # Kept in its own unit on purpose: it talks to NVD/OSV/CISA and downloads
+  # hundreds of megabytes, so it must not be able to make the snapshot unit
+  # fail. Exit code 2 means un-whitelisted findings, which is why the unit is
+  # allowed to fail loudly.
   systemd.services.pkgvuln = {
     description = "Match installed Nix packages against vulnerability advisories";
     # A system unit, because track-packages is one: ordering between units in
@@ -352,8 +353,19 @@ in
       User = "welociraptor";
       Group = "users";
       RequiresMountsFor = "/home/welociraptor";
-      ExecStart = "${pkgvuln}/bin/pkgvuln --db ${packageVersionsDb} run --nvd -w ${./pkgvuln/whitelist.toml}";
-      # The first NVD sync parses ~200 MB of gzipped feeds.
+      # `run` ends with the nixpkgs version check. `pkgs.path` is this system's
+      # own pin, so the comparison is against what the flake actually builds;
+      # without --nixpkgs the check would depend on the working directory of the
+      # unit. --verify-store-paths is what keeps alternate version lines
+      # (boost189, db4, nss_latest) out of the report; it costs one extra
+      # evaluation (~75 s) whenever the pin changes, and nothing otherwise.
+      # Referring to pkgs.path here puts the nixpkgs source (~490 MB) in the
+      # system closure - the same cost as nixpkgs.flake.setNixPath. It is shared
+      # by every generation built from the same pin and collected with the
+      # oldest one.
+      ExecStart = "${pkgvuln}/bin/pkgvuln --db ${packageVersionsDb} run --nvd --verify-store-paths --nixpkgs ${pkgs.path} -w ${./pkgvuln/whitelist.toml}";
+      # The first NVD sync parses ~200 MB of gzipped feeds; a revalidation re-
+      # applies the cached payload, so a run takes minutes rather than seconds.
       TimeoutStartSec = "1h";
       # 2/3 mean "findings were reported", which is a successful scan. Exit 1 is
       # left failing on purpose: that is a crash.
@@ -361,10 +373,13 @@ in
     };
   };
 
+  # Daily: NVD's `modified` feed is where newly published CVEs appear, and the
+  # ETag revalidation makes the download small. The version check is cached per
+  # pin, so only the advisory feeds cost anything.
   systemd.timers.pkgvuln = {
     wantedBy = [ "timers.target" ];
     timerConfig = {
-      OnCalendar = "weekly";
+      OnCalendar = "daily";
       Persistent = true;
       RandomizedDelaySec = "1h";
     };

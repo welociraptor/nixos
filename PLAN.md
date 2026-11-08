@@ -166,6 +166,13 @@ reports how much it could actually see.
   `-` as `\-`, which nix rejects with "Invalid escape in regular expression"
   after a full evaluation.
 
+  Runs as the last section of `pkgvuln run` (before the advisory report, which
+  keeps the exit code), so the daily unit reports drift without a second unit
+  or timer. `--no-outdated` skips it; a failed evaluation is a warning, never a
+  failed scan. The unit passes `--nixpkgs ${pkgs.path}`, which adds the nixpkgs
+  source (~490 MB) to the system closure, the same cost as
+  `nixpkgs.flake.setNixPath`.
+
 ## Layout
 
     PLAN.md                  this file
@@ -192,9 +199,9 @@ reports how much it could actually see.
 
 ## Usage
 
-    # once, then weekly
+    # once, then daily
     track-packages                                   # snapshot (unchanged)
-    python3 -m pkgvuln run --nvd                     # scan + sync + report
+    python3 -m pkgvuln run --nvd                     # scan + sync + report + drift
 
     # useful individual commands
     python3 -m pkgvuln sync --nvd --archives 2026    # one NVD archive only
@@ -207,6 +214,7 @@ reports how much it could actually see.
     python3 -m pkgvuln outdated                      # flake in $PWD, or --nixpkgs PATH
     python3 -m pkgvuln outdated --verify-store-paths # drop alternate version lines
     python3 -m pkgvuln outdated --json | jq '.outdated'
+    python3 -m pkgvuln run --no-outdated            # scan only, no drift section
 
 `NVD` sync downloads ~25–45 MB per archive (~200 MB gz for the default 6-year
 window) and keeps only product/version/range data, so the database grows by
