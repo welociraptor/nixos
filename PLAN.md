@@ -149,14 +149,25 @@ reports how much it could actually see.
 - [x] **20. Outdated detection (`outdated.py`).** `nix-env -qa --json` per pin,
   cached in `nixpkgs_pins`/`nixpkgs_attrs` (104 900 attributes, ~75 s, 26 MB on
   this machine), compared against `pkgs.<pname>` with `nixver.compare` after
-  `nixver.strip_variants()` removes derivation-variant markers. Measured: 644
-  current / 5 candidates / 6 newer than the pin / 453 unmappable, from 1108
-  rows. Layer 2 (`--verify-store-paths`) re-evaluates the candidates with
-  `--out-path` and joins `packages.store_path`: 9 of the 11 candidate names are
-  exactly what the pin builds under another attribute (`boost189`, `db4`,
-  `nss_latest`, `linux_7_3`, ...), leaving `dbus-1` (a `makeDBusConf`
-  name/version split, reported `unsure`) and `linux-modules` (not built by the
-  pin). Test: `OutdatedTest` with a miniature nixpkgs made of these cases.
+  `nixver.strip_variants()` removes derivation-variant markers. Two refinements
+  were needed before the numbers meant anything, both measured on the live
+  database:
+
+  * `strip_variants` took "newer than the pin" from 46 rows to 6
+    (`9.12_fish-completions`, `5.42.3-env`, `1.2.4-zstd` are the same release);
+  * `same_version_attr` took "outdated" from 5 rows to 0. All five were version
+    lines nixpkgs keeps on purpose (`boost189`, `db4`, `lua5_4_compat`,
+    `webrtc-audio-processing_1`) or the `makeDBusConf` name split. An
+    exact-version sibling means "you are on that line", not "you never
+    upgraded": `openssl_1_1` next to `openssl` is the explicit statement.
+
+  Layer 2 (`--verify-store-paths`) then only answers "was this path built by
+  this pin at all": a hit sets `in_pin`, a miss is real drift (a package from
+  an older `nix profile`, another flake input, or an attribute that was removed
+  or renamed). What remains on this machine is one deliberate `ahead` row:
+  `boot.kernelPackages = pkgs.linuxPackages_latest` (7.3.1) is newer than the
+  default `pkgs.linux` (6.18.60), and the `-modules` derivation lives in nested
+  `linuxKernel` attributes that layer 1 does not look at.
 
   Two things were learned the hard way and are encoded in the module:
   `nix-env`'s filter is matched against the **pname**, not the attribute path
