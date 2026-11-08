@@ -53,7 +53,12 @@ local function summarise(data)
     end
   end
 
-  return #packages, exploited, worst
+  -- `outdated` is the last nixpkgs comparison, recorded by `pkgvuln run`. It is
+  -- absent until the version check has run for this snapshot, and must not be
+  -- confused with "no drift".
+  local drift = data.outdated
+  local counts = drift and drift.counts or {}
+  return #packages, exploited, worst, counts.outdated or 0, drift
 end
 
 -- The report is name-sorted; the tooltip should lead with what is dangerous.
@@ -82,14 +87,24 @@ local function render()
     return
   end
 
-  local total, exploited, worst = summarise(report)
+  local total, exploited, worst, outdated, drift = summarise(report)
 
   if total == 0 then
     barWidget.setGlyph(GLYPH.clean)
   else
     barWidget.setGlyph(GLYPH[worst] or GLYPH.normal)
   end
-  barWidget.setText(total == 0 and "" or tostring(total))
+
+  -- The badge carries the advisory count. When there is none, it carries the
+  -- outdated count instead, so drift is visible without hovering; the tooltip
+  -- always spells out which number this is.
+  if total > 0 then
+    barWidget.setText(tostring(total))
+  elseif outdated > 0 then
+    barWidget.setText(tostring(outdated))
+  else
+    barWidget.setText("")
+  end
 
   if exploited > 0 then
     barWidget.setGlyphColor("error")
@@ -101,7 +116,7 @@ local function render()
     barWidget.setGlyphColor("on_surface")
   end
 
-  if total == 0 then
+  if total == 0 and outdated == 0 then
     barWidget.setTooltip("pkgvuln: no findings")
     return
   end
@@ -112,6 +127,14 @@ local function render()
       string.format("%d packages, %d actively exploited", total, exploited),
     },
   }
+  if drift then
+    table.insert(rows, {
+      "versions",
+      outdated > 0
+          and string.format("%d with a newer version in nixpkgs", outdated)
+        or (drift.verified and "all at the pinned versions" or "no newer versions found"),
+    })
+  end
   for index, package in ipairs(worstFirst(report.current)) do
     if index > 6 then
       break

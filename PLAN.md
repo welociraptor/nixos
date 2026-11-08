@@ -173,6 +173,14 @@ reports how much it could actually see.
   source (~490 MB) to the system closure, the same cost as
   `nixpkgs.flake.setNixPath`.
 
+  The result is stored in `outdated_summary` (one row per snapshot) so
+  `pkgvuln report --json` can carry it to the Noctalia widget: the widget runs
+  `report` every minute and must stay a database read. The bar widget shows the
+  advisory count normally and the outdated count when there are no findings,
+  the tooltip names both, and the panel lists the outdated rows. A summary for
+  an older snapshot is not reused, because the installed versions have changed
+  since.
+
 ## Layout
 
     PLAN.md                  this file
