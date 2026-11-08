@@ -110,6 +110,8 @@ in
 
   services.upower.enable = true;
 
+  services.logind.settings.Login.HandleLidSwitch = "suspend";
+
   # Define a user account. Don't forget to set a password with ‘passwd’.
   users.users.welociraptor = {
     isNormalUser = true;
