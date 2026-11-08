@@ -12,6 +12,8 @@ in
   # lives in ../aspects and is pulled in here by name.
   flake.modules.nixos.host-nixos = {
     imports = [
+      aspects.nix
+      aspects.overlays
       inputs.hjem.nixosModules.default
       ../../configuration.nix
       # Underscore-prefixed paths are skipped by import-tree: the generated
