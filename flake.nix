@@ -11,12 +11,16 @@
       url = "github:soyeb-jim285/hyprfm";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    pkgvuln = {
+      url = "github:welociraptor/pkgvuln";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
-  outputs = { nixpkgs, hjem, hyprfm, ... }: {
+  outputs = { nixpkgs, hjem, hyprfm, pkgvuln, ... }: {
     nixosConfigurations.nixos = nixpkgs.lib.nixosSystem {
       system = "x86_64-linux";
-      specialArgs = { inherit hyprfm; };
+      specialArgs = { inherit hyprfm pkgvuln; };
       modules = [
         hjem.nixosModules.default
         ./configuration.nix

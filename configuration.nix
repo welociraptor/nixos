@@ -7,34 +7,14 @@
   lib,
   pkgs,
   hyprfm,
+  pkgvuln,
   ...
 }:
 
 let
-  # `track-packages` snapshots every package version in the Nix closures into
-  # a SQLite database. The Python source is installed as /etc/track-packages.py.
-  trackPackages = pkgs.writeShellScriptBin "track-packages" ''
-    exec ${pkgs.python315}/bin/python3 /etc/track-packages.py "$@"
-  '';
-
-  # `pkgvuln` matches those snapshots against NVD/OSV/KEV/EPSS advisories in the
-  # same database. It is a package directory rather than a single file, so it is
-  # copied into the store and put on PYTHONPATH (`-m pkgvuln` needs the parent).
-  # Copies only the source and data files: the store keeps sources read-only,
-  # so anything copied wholesale (including __pycache__) cannot be cleaned up.
-  # overrides.toml is package data (loaded next to pkgvuln/overrides.py).
-  pkgvulnPy = pkgs.runCommand "pkgvuln-python" { } ''
-    mkdir -p $out/pkgvuln
-    cd ${./pkgvuln}
-    find . -name '*.py' -exec install -D -m 0444 {} "$out/pkgvuln/{}" \;
-    find . -name '*.toml' -exec install -D -m 0444 {} "$out/pkgvuln/{}" \;
-  '';
-  pkgvuln = pkgs.writeShellScriptBin "pkgvuln" ''
-    export PYTHONPATH=${pkgvulnPy}
-    # -P: do not prepend the working directory to sys.path, otherwise a checkout
-    # containing ./pkgvuln/ shadows the installed one.
-    exec ${pkgs.python315}/bin/python3 -P -m pkgvuln "$@"
-  '';
+  # The flake input supplies the application; the units below own scheduling,
+  # the user, the database path and this machine's whitelist.
+  pkgvulnPackage = pkgvuln.packages.${pkgs.stdenv.hostPlatform.system}.default;
 
   # Both units below write the same SQLite database. The path is passed
   # explicitly: a system unit has no XDG_DATA_HOME, so without it the scripts
@@ -48,7 +28,7 @@ let
   # mean "a report was produced" (clean / findings / whitelisted only); anything
   # else is a failure the widget shows instead of a stale number.
   pkgvulnReport = pkgs.writeShellScriptBin "pkgvuln-report" ''
-    ${pkgvuln}/bin/pkgvuln report --json -w ${./pkgvuln/whitelist.toml} "$@"
+    ${pkgvulnPackage}/bin/pkgvuln report --json -w ${./pkgvuln-whitelist.toml} "$@"
     status=$?
     case "$status" in
       0|2|3) exit 0 ;;
@@ -304,16 +284,12 @@ in
   environment.systemPackages = with pkgs; [
     python315
     sqlite
-    trackPackages
-    pkgvuln
+    pkgvulnPackage
     pkgvulnReport
   ];
 
-  # Python source for the `track-packages` command above.
-  environment.etc."track-packages.py".source = ./track-packages.py;
-
   # Snapshot installed package versions on every activation and daily, so the
-  # database always reflects the current system. Run `track-packages --help`
+  # database always reflects the current system. Run `pkgvuln snapshot --help`
   # for options.
   #
   # switch-to-configuration unconditionally restarts sysinit-reactivation.target
@@ -323,7 +299,7 @@ in
   # before the generation switch, and restarting units from it is deprecated.
   # `systemd.user` units cannot be triggered that way; they only start with the
   # user's manager, so this has to be a system unit running as the user.
-  systemd.services.track-packages = {
+  systemd.services.pkgvuln-snapshot = {
     description = "Record installed Nix package versions to SQLite";
     requiredBy = [ "sysinit-reactivation.target" ];
     serviceConfig = {
@@ -335,13 +311,13 @@ in
       User = "welociraptor";
       Group = "users";
       RequiresMountsFor = "/home/welociraptor";
-      ExecStart = "${trackPackages}/bin/track-packages --db ${packageVersionsDb}";
+      ExecStart = "${pkgvulnPackage}/bin/pkgvuln snapshot --db ${packageVersionsDb}";
     };
   };
 
   # The timer covers changes that do not produce a new generation (e.g.
   # `nix profile install`, hjem file changes).
-  systemd.timers.track-packages = {
+  systemd.timers.pkgvuln-snapshot = {
     wantedBy = [ "timers.target" ];
     timerConfig = {
       OnCalendar = "daily";
@@ -357,11 +333,11 @@ in
   # allowed to fail loudly.
   systemd.services.pkgvuln = {
     description = "Match installed Nix packages against vulnerability advisories";
-    # A system unit, because track-packages is one: ordering between units in
+    # A system unit, because pkgvuln-snapshot is one: ordering between units in
     # different service managers is ignored. `wants` makes the scan pull in a
     # snapshot instead of merely ordering after a unit that may not be queued.
-    wants = [ "track-packages.service" "network-online.target" ];
-    after = [ "track-packages.service" "network-online.target" ];
+    wants = [ "pkgvuln-snapshot.service" "network-online.target" ];
+    after = [ "pkgvuln-snapshot.service" "network-online.target" ];
     serviceConfig = {
       Type = "oneshot";
       User = "welociraptor";
@@ -377,7 +353,7 @@ in
       # system closure - the same cost as nixpkgs.flake.setNixPath. It is shared
       # by every generation built from the same pin and collected with the
       # oldest one.
-      ExecStart = "${pkgvuln}/bin/pkgvuln --db ${packageVersionsDb} run --nvd --verify-store-paths --nixpkgs ${pkgs.path} -w ${./pkgvuln/whitelist.toml}";
+      ExecStart = "${pkgvulnPackage}/bin/pkgvuln --db ${packageVersionsDb} run --nvd --verify-store-paths --nixpkgs ${pkgs.path} -w ${./pkgvuln-whitelist.toml}";
       # The first NVD sync parses ~200 MB of gzipped feeds; a revalidation re-
       # applies the cached payload, so a run takes minutes rather than seconds.
       TimeoutStartSec = "1h";

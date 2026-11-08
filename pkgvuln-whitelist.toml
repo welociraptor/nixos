@@ -30,7 +30,7 @@ description says "to version 2.43". 2.44 is newer than the fix."""
 
 ["dbus-1"]
 cve = ["CVE-2022-42010", "CVE-2022-42011", "CVE-2022-42012"]
-comment = """The derivation is named dbus-1 and track-packages split that into
+comment = """The derivation is named dbus-1 and the snapshotter split that into
 pname=dbus version=1, so every "before 1.12.24" range matches. The installed
 dbus is 1.16.x."""
 
