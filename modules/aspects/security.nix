@@ -31,5 +31,6 @@
 
     # Userspace FIDO2 access
     services.udev.packages = [ pkgs.yubikey-personalization ];
+    users.users.welociraptor.packages = [ pkgs.pam_u2f ];
   };
 }

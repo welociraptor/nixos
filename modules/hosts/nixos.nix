@@ -23,6 +23,12 @@ in
       aspects.desktop
       aspects.greetd
       aspects.shell
+      aspects.user
+      aspects.hyprfm
+      aspects.ghostty
+      aspects.herdr
+      aspects.pi
+      aspects.noctalia
       inputs.hjem.nixosModules.default
       ../../configuration.nix
       # Underscore-prefixed paths are skipped by import-tree: the generated
