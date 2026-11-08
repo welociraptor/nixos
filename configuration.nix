@@ -434,6 +434,8 @@ in
       cue_prompt = "Touch your Yubikey to authenticate";
     };
   };
+  # Userspace FIDO2 access
+  services.udev.packages = [ pkgs.yubikey-personalization ];
 
   services.greetd = {
     enable = true;
