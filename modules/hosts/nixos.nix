@@ -30,19 +30,20 @@ in
       aspects.pi
       aspects.noctalia
       aspects.pkgvuln
+
       inputs.hjem.nixosModules.default
-      ../../configuration.nix
+
       # Underscore-prefixed paths are skipped by import-tree: the generated
       # hardware scan is a plain NixOS module, not a flake-parts module.
       ./_nixos/hardware.nix
     ];
+
+    # The first NixOS release installed on this machine. Never change it:
+    # later releases migrate application data assuming this value.
+    system.stateVersion = "26.05";
   };
 
   flake.nixosConfigurations.nixos = inputs.nixpkgs.lib.nixosSystem {
-    specialArgs = {
-      inherit (inputs) hyprfm pkgvuln;
-    };
-
     modules = [ aspects.host-nixos ];
   };
 }
