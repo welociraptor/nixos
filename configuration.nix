@@ -317,54 +317,6 @@ in
     };
   };
 
-  programs.fish.enable = true;
-
-  programs.hyprland = {
-    enable = true;
-    withUWSM = true;
-    xwayland.enable = true;
-  };
-
-  # Polkit authentication agent. Nothing was registered to answer polkit's
-  # `auth` requests, so they fail immediately instead of showing a password
-  # dialog (nmcli said "Insufficient privileges" rather than prompting).
-  # hyprpolkitagent ships its unit in share/systemd/user, which
-  # `systemd.packages` does not pick up, so the unit is declared here.
-  systemd.user.services.hyprpolkitagent = {
-    description = "Hyprland Polkit Authentication Agent";
-    partOf = [ "graphical-session.target" ];
-    after = [ "graphical-session.target" ];
-    wantedBy = [ "graphical-session.target" ];
-    serviceConfig = {
-      ExecStart = "${pkgs.hyprpolkitagent}/libexec/hyprpolkitagent";
-      Slice = "session.slice";
-      TimeoutStopSec = "5s";
-      Restart = "on-failure";
-    };
-  };
-
-  # Screen lock + idle handling come from Noctalia itself: its lock screen
-  # (PAM service "login") plus the idle behaviors in ~/.config/noctalia/idle.toml.
-  # No hyprlock/hypridle needed.
-
-  services.greetd = {
-    enable = true;
-    # tuigreet draws a TUI, so keep boot messages from clobbering it.
-    useTextGreeter = true;
-    settings = {
-      # Deliberately no `initial_session`: that is greetd's autologin, so the
-      # greeter never appeared. With only `default_session`, greetd starts
-      # tuigreet on VT1 and authentication goes through PAM service "greetd"
-      # (which substacks "login"), i.e. normal username/password login.
-      # `restart` defaults to true once initial_session is absent, so logging
-      # out of Hyprland returns to the greeter instead of a dead VT.
-      default_session = {
-        command = "${lib.getExe pkgs.tuigreet} --time --cmd 'uwsm start hyprland.desktop'";
-        user = "greeter";
-      };
-    };
-  };
-
   # Some programs need SUID wrappers, can be configured further or are
   # started in user sessions.
   # programs.mtr.enable = true;
