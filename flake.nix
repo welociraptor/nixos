@@ -1,8 +1,10 @@
 {
-  description = "A very basic flake";
+  description = "NixOS configuration for welociraptor's machine";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+    flake-parts.url = "github:hercules-ci/flake-parts";
+    import-tree.url = "github:denful/import-tree";
     hjem = {
       url = "github:feel-co/hjem";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -17,16 +19,7 @@
     };
   };
 
-  outputs = { nixpkgs, hjem, hyprfm, pkgvuln, ... }: {
-    nixosConfigurations.nixos = nixpkgs.lib.nixosSystem {
-      system = "x86_64-linux";
-      specialArgs = { inherit hyprfm pkgvuln; };
-      modules = [
-        hjem.nixosModules.default
-        ./configuration.nix
-        ./hardware-configuration.nix
-      ];
-    };  
-  };
+  outputs =
+    inputs:
+    inputs.flake-parts.lib.mkFlake { inherit inputs; } (inputs.import-tree ./modules);
 }
-
