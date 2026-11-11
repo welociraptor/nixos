@@ -59,18 +59,14 @@
     # matched, and a panel listing them. Noctalia discovers plugins dropped into
     # its data dir as the built-in "local" source, so no source has to be
     # registered; enabling the plugin and placing the widget happen in
-    # config.toml below. The .luau files stay store symlinks, which means the
-    # plugin's hot-reload never fires - edits arrive by rebuilding, like the
+    # config.toml below. The plugin directory stays a store symlink, which means
+    # the plugin's hot-reload never fires - edits arrive by rebuilding, like the
     # rest of this configuration.
-    hjem.users.welociraptor.xdg.data.files = {
-      "noctalia/plugins/pkgvuln/plugin.toml".source =
-        ./noctalia/plugins/pkgvuln/plugin.toml;
-      "noctalia/plugins/pkgvuln/widget.luau".source =
-        ./noctalia/plugins/pkgvuln/widget.luau;
-      "noctalia/plugins/pkgvuln/panel.luau".source =
-        ./noctalia/plugins/pkgvuln/panel.luau;
-      "noctalia/plugins/pkgvuln/translations/en.json".source =
-        ./noctalia/plugins/pkgvuln/translations/en.json;
+    hjem.users.welociraptor.xdg.data.files."noctalia/plugins/pkgvuln" = {
+      source = ./noctalia/plugins/pkgvuln;
+      # Earlier activations created this path as a real directory of per-file
+      # links, so the directory link has to replace it.
+      clobber = true;
     };
 
     # Noctalia's own config. `[plugins].enabled` is the declarative half of

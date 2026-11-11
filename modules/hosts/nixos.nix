@@ -13,11 +13,11 @@ in
   flake.modules.nixos.host-nixos = {
     imports = [
       aspects.nix
-      aspects.overlays
       aspects.boot
       aspects.network
       aspects.audio
       aspects.hardware-support
+      aspects.fwupd
       aspects.security
       aspects.firefox
       aspects.desktop
@@ -37,6 +37,11 @@ in
       # hardware scan is a plain NixOS module, not a flake-parts module.
       ./_nixos/hardware.nix
     ];
+
+    # Host facts: identity and locale are properties of this machine, not
+    # features borrowed from ../aspects.
+    networking.hostName = "nixos";
+    time.timeZone = "Europe/Helsinki";
 
     # The first NixOS release installed on this machine. Never change it:
     # later releases migrate application data assuming this value.

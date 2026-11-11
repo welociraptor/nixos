@@ -4,17 +4,20 @@
 }:
 {
   flake.modules.nixos.pkgvuln =
-    { pkgs, ... }:
+    { config, pkgs, ... }:
     let
       # The flake input supplies the application; the units below own scheduling,
       # the user, the database path and this machine's whitelist.
       pkgvulnPackage = inputs.pkgvuln.packages.${pkgs.stdenv.hostPlatform.system}.default;
 
+      user = "welociraptor";
+      home = config.users.users.${user}.home;
+
       # Both units below write the same SQLite database. The path is passed
       # explicitly: a system unit has no XDG_DATA_HOME, so without it the scripts
       # would fall back to $HOME/.local/share anyway, but a unit running as root
       # would silently invent a second database under /root.
-      packageVersionsDb = "/home/welociraptor/.local/share/package-versions/packages.db";
+      packageVersionsDb = "${home}/.local/share/package-versions/packages.db";
 
       # Machine-readable report for the Noctalia widget. It reuses the whitelist the
       # systemd unit passes, so the widget cannot disagree with the unit about what
@@ -53,16 +56,17 @@
       systemd.services.pkgvuln-snapshot = {
         description = "Record installed Nix package versions to SQLite";
         requiredBy = [ "sysinit-reactivation.target" ];
+        before = [ "sysinit-reactivation.target" ];
         # RequiresMountsFor belongs in [Unit]; declared under serviceConfig it
         # lands in [Service] and systemd ignores it with a warning.
-        unitConfig.RequiresMountsFor = "/home/welociraptor";
+        unitConfig.RequiresMountsFor = home;
         serviceConfig = {
           Type = "oneshot";
           # RemainAfterExit keeps the unit active so it can be stopped and re-run
           # when sysinit-reactivation.target is restarted.
           RemainAfterExit = true;
           # The snapshot reads the user's Nix profiles, so it must run as that user.
-          User = "welociraptor";
+          User = user;
           Group = "users";
           ExecStart = "${pkgvulnPackage}/bin/pkgvuln snapshot --db ${packageVersionsDb}";
         };
@@ -89,12 +93,18 @@
         # A system unit, because pkgvuln-snapshot is one: ordering between units in
         # different service managers is ignored. `wants` makes the scan pull in a
         # snapshot instead of merely ordering after a unit that may not be queued.
-        wants = [ "pkgvuln-snapshot.service" "network-online.target" ];
-        after = [ "pkgvuln-snapshot.service" "network-online.target" ];
-        unitConfig.RequiresMountsFor = "/home/welociraptor";
+        wants = [
+          "pkgvuln-snapshot.service"
+          "network-online.target"
+        ];
+        after = [
+          "pkgvuln-snapshot.service"
+          "network-online.target"
+        ];
+        unitConfig.RequiresMountsFor = home;
         serviceConfig = {
           Type = "oneshot";
-          User = "welociraptor";
+          User = user;
           Group = "users";
           # `run` ends with the nixpkgs version check. `pkgs.path` is this system's
           # own pin, so the comparison is against what the flake actually builds;
