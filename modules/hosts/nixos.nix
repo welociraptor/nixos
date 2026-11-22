@@ -24,7 +24,6 @@ in
       aspects.greetd
       aspects.shell
       aspects.user
-      aspects.hyprfm
       aspects.ghostty
       aspects.herdr
       aspects.pi
