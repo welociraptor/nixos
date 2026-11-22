@@ -13,6 +13,7 @@
       packages = with pkgs; [
         bat
         curl
+        gh
         git
         nodejs_26
         vim
