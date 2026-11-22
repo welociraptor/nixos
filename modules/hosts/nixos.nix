@@ -26,6 +26,7 @@ in
       aspects.user
       aspects.ghostty
       aspects.herdr
+      aspects.omnigraph
       aspects.pi
       aspects.noctalia
       aspects.pkgvuln
