@@ -28,6 +28,7 @@ in
       aspects.herdr
       aspects.omnigraph
       aspects.omnigraph-studio
+      aspects.k3s
       aspects.pi
       aspects.noctalia
       aspects.pkgvuln
