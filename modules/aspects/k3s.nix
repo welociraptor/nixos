@@ -16,6 +16,14 @@
         extraFlags = [
           "--write-kubeconfig-mode=0640"
           "--write-kubeconfig-group=k3s"
+          # Agent Substrate's podcertificate-controller and its kubelet
+          # projections need these Beta APIs, which k3s leaves disabled in
+          # 1.36 because the upstream gates default to false.
+          "--kube-apiserver-arg=feature-gates=PodCertificateRequest=true,ClusterTrustBundle=true,ClusterTrustBundleProjection=true"
+          # Beta API versions are disabled in DefaultAPIResourceConfigSource even
+          # when their feature gate is on, so the version needs enabling too.
+          "--kube-apiserver-arg=runtime-config=certificates.k8s.io/v1beta1=true"
+          "--kubelet-arg=feature-gates=PodCertificateRequest=true,ClusterTrustBundle=true,ClusterTrustBundleProjection=true"
         ];
       };
 
