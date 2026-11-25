@@ -7,6 +7,9 @@
     { pkgs, ... }:
     {
       packages.omnigraph = pkgs.callPackage ./omnigraph/_package.nix { };
+      packages.omnigraph-server-image = pkgs.callPackage ./omnigraph/_image.nix {
+        omnigraph = pkgs.callPackage ./omnigraph/_package.nix { };
+      };
     };
 
   flake.modules.nixos.omnigraph =
@@ -14,8 +17,8 @@
     {
       # Nothing else to configure: the CLI and omnigraph-server are addressed
       # per invocation with --target, and their operator state lives in
-      # ~/.omnigraph, which they create themselves. `omnigraph-cluster` runs the
-      # host's server on this binary.
+      # ~/.omnigraph, which they create themselves. `omnigraph-cluster` serves
+      # the host's graphs from the k3s cluster instead.
       users.users.welociraptor.packages = [ (pkgs.callPackage ./omnigraph/_package.nix { }) ];
     };
 }

@@ -33,7 +33,6 @@ in
       aspects.pi
       aspects.noctalia
       aspects.pkgvuln
-      aspects.rustfs
 
       inputs.hjem.nixosModules.default
 
