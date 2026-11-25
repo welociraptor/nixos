@@ -15,7 +15,6 @@
       # `omnigraph studio` runs the Exec of whichever desktop entry xdg-mime
       # names for the scheme, and refuses with `studio_unavailable` when none
       # does.
-      xdg.mime.defaultApplications."x-scheme-handler/omnigraph-studio" =
-        "omnigraph-studio.desktop";
+      xdg.mime.defaultApplications."x-scheme-handler/omnigraph-studio" = "omnigraph-studio.desktop";
     };
 }

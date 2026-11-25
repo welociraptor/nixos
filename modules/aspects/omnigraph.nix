@@ -14,7 +14,8 @@
     {
       # Nothing else to configure: the CLI and omnigraph-server are addressed
       # per invocation with --target, and their operator state lives in
-      # ~/.omnigraph, which they create themselves.
+      # ~/.omnigraph, which they create themselves. `omnigraph-cluster` runs the
+      # host's server on this binary.
       users.users.welociraptor.packages = [ (pkgs.callPackage ./omnigraph/_package.nix { }) ];
     };
 }

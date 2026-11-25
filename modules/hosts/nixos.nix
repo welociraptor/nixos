@@ -27,11 +27,13 @@ in
       aspects.ghostty
       aspects.herdr
       aspects.omnigraph
+      aspects.omnigraph-cluster
       aspects.omnigraph-studio
       aspects.k3s
       aspects.pi
       aspects.noctalia
       aspects.pkgvuln
+      aspects.rustfs
 
       inputs.hjem.nixosModules.default
 
