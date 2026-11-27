@@ -10,16 +10,16 @@ flake.nix                         inputs and the import-tree entry point
 modules/
   flake-parts.nix                 flake-wide settings (systems, formatter)
   hosts/
-    nixos.nix                     host facts, stateVersion, aspect imports
-    _nixos/hardware.nix           generated hardware scan
+    laptop-31.nix                   host facts, stateVersion, aspect imports
+    _laptop-31/hardware.nix         generated hardware scan
   aspects/
     <name>.nix                    a feature, published as flake.modules.nixos.<name>
     <name>/...                    data files owned by that feature
 ```
 
-`modules/hosts/nixos.nix` is the only host. It imports the aspects it wants
-from `config.flake.modules.nixos` and builds `nixosConfigurations.nixos`.
-`nixos-generate-config` output lives in `hosts/_nixos/`; underscore-prefixed
+`modules/hosts/laptop-31.nix` is the only host. It imports the aspects it wants
+from `config.flake.modules.nixos` and builds `nixosConfigurations.laptop-31`.
+`nixos-generate-config` output lives in `hosts/_laptop-31/`; underscore-prefixed
 paths are skipped by import-tree because the scan is a plain NixOS module,
 not a flake-parts module.
 
@@ -31,7 +31,7 @@ User-owned files are declared with hjem from within the relevant aspect.
 
 1. Create `modules/aspects/foo.nix` defining
    `flake.modules.nixos.foo = { ... };`.
-2. Import `aspects.foo` in `modules/hosts/nixos.nix`.
+2. Import `aspects.foo` in `modules/hosts/laptop-31.nix`.
 3. Put any data files under `modules/aspects/foo/`.
 
 ## Adding a host
@@ -39,7 +39,7 @@ User-owned files are declared with hjem from within the relevant aspect.
 1. Run `nixos-generate-config` on the new machine and put its hardware scan at
    `modules/hosts/_<host>/hardware.nix`. The underscore keeps it out of
    import-tree; each host can have its own `_<host>` directory.
-2. Create `modules/hosts/<host>.nix`, modelled on `nixos.nix`: define
+2. Create `modules/hosts/<host>.nix`, modelled on `laptop-31.nix`: define
    `flake.modules.nixos.host-<host>` with the aspect imports, the generated
    hardware module, the host's identity and locale, and its own
    `system.stateVersion`.
@@ -52,5 +52,5 @@ User-owned files are declared with hjem from within the relevant aspect.
 ```sh
 nix fmt
 nix flake check
-sudo nixos-rebuild switch --flake .#nixos
+sudo nixos-rebuild switch --flake .#laptop-31
 ```

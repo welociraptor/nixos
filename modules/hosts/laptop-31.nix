@@ -10,7 +10,7 @@ in
   # The machine's own module. It owns only what makes this machine itself:
   # hardware, host facts, and the list of aspects it borrows. Everything else
   # lives in ../aspects and is pulled in here by name.
-  flake.modules.nixos.host-nixos = {
+  flake.modules.nixos.host-laptop-31 = {
     imports = [
       aspects.nix
       aspects.boot
@@ -38,12 +38,12 @@ in
 
       # Underscore-prefixed paths are skipped by import-tree: the generated
       # hardware scan is a plain NixOS module, not a flake-parts module.
-      ./_nixos/hardware.nix
+      ./_laptop-31/hardware.nix
     ];
 
     # Host facts: identity and locale are properties of this machine, not
     # features borrowed from ../aspects.
-    networking.hostName = "nixos";
+    networking.hostName = "laptop-31";
     time.timeZone = "Europe/Helsinki";
 
     # The first NixOS release installed on this machine. Never change it:
@@ -51,7 +51,7 @@ in
     system.stateVersion = "26.05";
   };
 
-  flake.nixosConfigurations.nixos = inputs.nixpkgs.lib.nixosSystem {
-    modules = [ aspects.host-nixos ];
+  flake.nixosConfigurations.laptop-31 = inputs.nixpkgs.lib.nixosSystem {
+    modules = [ aspects.host-laptop-31 ];
   };
 }
