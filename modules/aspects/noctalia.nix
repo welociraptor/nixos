@@ -5,6 +5,30 @@
       noctalia
     ];
 
+    # Noctalia is a Wayland shell, so it has to outlive (and be stopped with)
+    # the compositor session rather than be launched from an autostart hook.
+    # UWSM already runs Hyprland as wayland-session@hyprland.desktop.target;
+    # Noctalia's package ships this unit as an asset but does not install it,
+    # and the generated hyprland.lua leaves its autostart block commented out.
+    # Hooking into the session target makes it start with Hyprland and stop on
+    # logout, instead of depending on an unmanaged exec-once line.
+    systemd.user.services.noctalia = {
+      description = "Noctalia Wayland shell";
+      documentation = [ "https://github.com/noctalia-dev/noctalia" ];
+
+      # From the unit shipped in the package's assets/noctalia.service.
+      partOf = [ "graphical-session.target" ];
+      before = [ "graphical-session.target" ];
+      after = [ "wayland-session-waitenv.service" ];
+      wantedBy = [ "wayland-session@hyprland.desktop.target" ];
+
+      serviceConfig = {
+        Type = "notify";
+        ExecStart = "${pkgs.noctalia}/bin/noctalia";
+        Restart = "on-failure";
+      };
+    };
+
     # Screen lock + idle handling come from Noctalia itself: its lock screen
     # (PAM service "login") plus the idle behaviors below. No hyprlock/hypridle
     # needed. Noctalia reads every *.toml in ~/.config/noctalia/ and merges them.
