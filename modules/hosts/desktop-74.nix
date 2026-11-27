@@ -48,6 +48,19 @@ in
     # /etc/bluetooth/main.conf as [General] FastConnectable = true.
     hardware.bluetooth.settings.General.FastConnectable = true;
 
+    # This machine's wallpaper. It deliberately lives here rather than in the
+    # noctalia aspect: the laptop should keep Noctalia's built-in wallpaper.
+    # Noctalia merges every *.toml in ~/.config/noctalia, and wallpaper.default
+    # is the initial wallpaper for every output. The image is vendored next to
+    # the host module so the config does not depend on a file in ~/Downloads.
+    hjem.users.welociraptor.xdg.config.files."noctalia/wallpaper.toml" = {
+      text = ''
+        [wallpaper.default]
+        path = "${./_desktop-74/tokyo-night-cyberpunk-final-3440x1440.png}"
+      '';
+      clobber = true;
+    };
+
     # The first NixOS release installed on this machine. Never change it:
     # later releases migrate application data assuming this value.
     system.stateVersion = "26.05";
