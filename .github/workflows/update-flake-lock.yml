@@ -53,7 +53,7 @@ jobs:
           fi
 
           rev=$(
-            python3 -c 'import json; print(json.load(open("flake.lock"))["nodes"]["nixpkgs"]["locked"]["rev"][:12])'
+            python3 -c 'import json; lock=json.load(open("flake.lock")); root=lock["nodes"]["root"]["inputs"]["nixpkgs"]; print(lock["nodes"][root]["locked"]["rev"][:12])'
           )
 
           git config user.name "github-actions[bot]"
