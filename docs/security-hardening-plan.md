@@ -244,6 +244,13 @@ contains `hyprfm`; `nix flake check` passes.
 
 **Rollback:** restore the block and re-lock.
 
+**Applied:** the input and its five locked nodes (`hyprfm`, `ghostty`, `quill`,
+`quill-icons`, `hyprfm/nixpkgs`) are gone; `flake.lock` only contains
+`flake-parts`, `hjem`, `import-tree`, `nixpkgs`, `nixpkgs-lib`, `pkgvuln`.
+`nix flake check --no-build` passes, and both host toplevels build to the same
+store paths they had at the previous commit, so the removal is
+output-neutral.
+
 ### 1.6 Harden Firefox policies and stop the mutable extension fetch
 
 **Where:** `modules/aspects/firefox.nix`.
@@ -370,7 +377,7 @@ and the Pi closure contains `nodejs-24.22.2` with `brotli-1.2.1-lib`.
 - [ ] Both hosts rebuild with `nixos-rebuild switch`.
 - [ ] No new TCP listeners appear (`ss -tlnp`).
 - [ ] `about:policies` shows the Firefox baseline.
-- [ ] `hyprfm` is gone from `flake.lock`.
+- [x] `hyprfm` is gone from `flake.lock`.
 - [x] The Pi overlay/comments are gone or rewritten without the brotli claim.
 - [ ] The pkgvuln alert path has been exercised.
 

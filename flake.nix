@@ -9,10 +9,6 @@
       url = "github:feel-co/hjem";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    hyprfm = {
-      url = "github:soyeb-jim285/hyprfm";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
     pkgvuln = {
       url = "github:welociraptor/pkgvuln";
       inputs.nixpkgs.follows = "nixpkgs";
