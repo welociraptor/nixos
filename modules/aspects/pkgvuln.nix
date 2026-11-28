@@ -42,9 +42,13 @@
         pkgvulnReport
       ];
 
-      # Snapshot installed package versions on every activation and daily, so the
-      # database always reflects the current system. Run `pkgvuln snapshot --help`
-      # for options.
+      # Snapshot installed package versions on every activation, so the database
+      # reflects the current system. The daily snapshot is pulled in by the scan
+      # unit (the `wants` below) rather than by a timer of its own: a timer that
+      # snapshots without scanning leaves the newest snapshot with no matches, and
+      # `report` - which the widget polls - always reads the newest snapshot. That
+      # false "clean" is worse than a slightly stale snapshot, so every snapshot
+      # is re-matched immediately (see ExecStartPost).
       #
       # switch-to-configuration unconditionally restarts sysinit-reactivation.target
       # on each `nixos-rebuild switch`/`test` (after /run/current-system has been
@@ -63,7 +67,7 @@
         serviceConfig = {
           Type = "oneshot";
           # Do NOT set RemainAfterExit here. A RemainAfterExit unit stays active
-          # after its main process exits, so the timer that triggers it sees the
+          # after its main process exits, so a timer that triggers it sees the
           # unit as still running: it fires once and then sits in the `running`
           # substate with no next elapse, never triggering again. The reactivation
           # target does not need it either: an inactive oneshot is started anew
@@ -72,17 +76,13 @@
           User = user;
           Group = "users";
           ExecStart = "${pkgvulnPackage}/bin/pkgvuln snapshot --db ${packageVersionsDb}";
-        };
-      };
-
-      # The timer covers changes that do not produce a new generation (e.g.
-      # `nix profile install`, hjem file changes).
-      systemd.timers.pkgvuln-snapshot = {
-        wantedBy = [ "timers.target" ];
-        timerConfig = {
-          OnCalendar = "daily";
-          Persistent = true;
-          RandomizedDelaySec = "1h";
+          # `report` (and the widget) reads the newest snapshot, so a snapshot
+          # without a scan behind it looks like a clean system. Match the fresh
+          # snapshot against the advisories already in the database. This is a
+          # local, sub-second operation: no feeds and no nixpkgs evaluation. The
+          # daily `run` still refreshes the feeds and the version check. The `-`
+          # prefix keeps a matcher failure from failing the snapshot unit.
+          ExecStartPost = "-${pkgvulnPackage}/bin/pkgvuln --db ${packageVersionsDb} scan --offline";
         };
       };
 
@@ -131,7 +131,9 @@
 
       # Daily: NVD's `modified` feed is where newly published CVEs appear, and the
       # ETag revalidation makes the download small. The version check is cached per
-      # pin, so only the advisory feeds cost anything.
+      # pin, so only the advisory feeds cost anything. This is also the daily
+      # snapshot trigger: `wants` above pulls in pkgvuln-snapshot first, and the
+      # snapshot re-matches itself against the cached advisories.
       systemd.timers.pkgvuln = {
         wantedBy = [ "timers.target" ];
         timerConfig = {
