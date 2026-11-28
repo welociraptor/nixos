@@ -1,5 +1,5 @@
 {
-  flake.modules.nixos.noctalia = { pkgs, ... }: {
+  flake.modules.nixos.noctalia = { config, pkgs, ... }: {
     users.users.welociraptor.packages = with pkgs; [
       libnotify
       noctalia
@@ -21,6 +21,14 @@
       before = [ "graphical-session.target" ];
       after = [ "wayland-session-waitenv.service" ];
       wantedBy = [ "wayland-session@hyprland.desktop.target" ];
+
+      # systemd gives user units a minimal PATH (coreutils, findutils, grep, sed,
+      # systemd) that does not include the system profile. Noctalia spawns commands
+      # by name - the pkgvuln plugin runs `pkgvuln-report` and `pkgvuln scan` via
+      # execvp - so without this they fail with "command not found". The default
+      # path is still appended by `enableDefaultPath`, so add the system profile
+      # rather than replacing it.
+      path = [ config.system.path ];
 
       serviceConfig = {
         Type = "notify";
