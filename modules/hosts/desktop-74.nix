@@ -24,6 +24,7 @@ in
       aspects.greetd
       aspects.shell
       aspects.user
+      aspects.devenv
       aspects.ghostty
       aspects.herdr
       aspects.logseq
