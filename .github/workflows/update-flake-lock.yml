@@ -1,0 +1,65 @@
+name: Update flake lock
+
+on:
+  schedule:
+    # Sundays, 03:17 UTC (05:17 EET in winter, 06:17 EEST in summer).
+    # A bad bump surfaces on Sunday rather than at the start of the work week.
+    - cron: "17 3 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# Never let two lock updates race each other. A pending run is kept instead of
+# being cancelled, so the newest scheduled update still lands.
+concurrency:
+  group: update-flake-lock
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: true
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      - name: Update nixpkgs only
+        run: nix flake update nixpkgs
+
+      - name: Evaluate the configuration
+        run: |
+          nix flake check --no-build
+          nix eval --raw .#nixosConfigurations.desktop-74.config.system.build.toplevel.drvPath >/dev/null
+          nix eval --raw .#nixosConfigurations.laptop-31.config.system.build.toplevel.drvPath >/dev/null
+
+      - name: Commit the lock bump to main
+        shell: bash
+        run: |
+          if git diff --quiet -- flake.lock; then
+            echo "flake.lock is already current"
+            exit 0
+          fi
+
+          rev=$(
+            python3 -c 'import json; print(json.load(open("flake.lock"))["nodes"]["nixpkgs"]["locked"]["rev"][:12])'
+          )
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add flake.lock
+          git commit \
+            -m "chore: update nixpkgs to ${rev}" \
+            -m "Automated by .github/workflows/update-flake-lock.yml."
+          git push origin HEAD:main
