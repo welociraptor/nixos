@@ -68,11 +68,14 @@ backup.
 | R4  | `k3s` group ≈ root through admin kubeconfig                 | laptop-31        | High     | no     | yes        |
 | R5  | Unauthenticated omnigraph API reachable on host loopback    | laptop-31        | High     | no     | yes        |
 | R6  | No sysctl/AppArmor/module hardening baseline                | both             | Medium   | yes    | yes        |
-| R7  | Pin never advances; no automatic rebuild or alerting        | both             | Medium   | no     | yes        |
 | R8  | k3s and beta feature gates always running                   | laptop-31        | Medium   | no     | yes        |
 | R9  | Firefox stores passwords/autofill and allows site prompts   | both             | Low      | no     | yes        |
 | R10 | Wi-Fi MAC is stable and Bluetooth powers on at boot         | both             | Low      | reb        | yes        |
 | R11 | Unused flake input increases supply-chain surface           | both             | Low      | no     | yes        |
+
+R7 (stale pin, no automatic rebuild or alerting) is addressed by the CI lock
+bump in `.github/workflows/update-flake-lock.yml` and `system.autoUpgrade` in
+`modules/aspects/nix.nix`; see 5.1.
 
 R12 (the obsolete Pi Node overlay) was resolved before this plan was committed;
 see 1.9.
@@ -769,31 +772,32 @@ is already digest-pinned; keep that pattern).
 
 ## 8. Phase 5 — patch cadence, monitoring, and ongoing review
 
-### 5.1 Decide how the pin advances
+### 5.1 Patch cadence (implemented)
 
-The flake tracks `nixos-unstable`, which usually carries fixes early, but a
-manual rebuild schedule is the only thing that applies them. Options:
+- CI (`.github/workflows/update-flake-lock.yml`) runs `nix flake update
+  nixpkgs` on Sunday, evaluates both hosts, and commits the lock directly to
+  `main`.
+- `modules/aspects/nix.nix` enables `system.autoUpgrade` against
+  `github:welociraptor/nixos#<hostname>`, at 07:17, 13:17 and 19:17 with a
+  ten-minute randomized delay. It rebuilds whatever is committed on `main`; it
+  does not update the lock.
+- The desktop uses `operation = "switch"`. The laptop uses `operation =
+  "boot"`, so a deployment never restarts services under a running session;
+  the user applies it with the next reboot.
+- `allowReboot = false` on both hosts. Kernel updates still leave the running
+  kernel in place until the user reboots.
+- `OnFailure` starts `nixos-upgrade-alert.service`, which sends a critical
+  desktop notification through the user's session bus and always writes the
+  failure to the journal.
 
-**Option A — automatic, with a reboot policy.** `system.autoUpgrade` rebuilds
-from the *existing* lock (`--refresh` refreshes evaluation caches, not the
-lock), so it does not by itself update `nixpkgs`. Pair it with a timer that runs
-`nix flake update` and then rebuild. Run the updater as the repository owner,
-not root, so lock files stay user-owned. Keep `allowReboot = false` and reboot
-manually so suspended sessions are not lost.
+Bootstrap ordering matters: push the commit that enables autoUpgrade **before**
+activating it. Otherwise the first run deploys `main` without the update unit
+and removes it again.
 
-**Option B — manual weekly cadence.** Run `nix flake update`, review the diff
-(especially kernel and bootloader changes), `nix flake check`, rebuild one host,
-then the other. This is safer for a machine used daily but depends on the
-reminder.
-
-Either way:
-
-- Keep GC at two weeks; it is a good match for a two-week rollback window.
-- Do not let `system.autoUpgrade` reboot the laptop unattended while k3s is
-  running; stop the cluster first or disable the timer on the laptop.
-- After each kernel bump, re-run the Phase 3 unlock tests if TPM/UKI policy is
-  in use, and check that `boot.loader` still has room for the configured number
-  of generations.
+Keep GC at two weeks and the 10-entry boot menu as the rollback window. After
+each kernel bump, re-run the Phase 3 unlock tests if TPM/UKI policy is in use.
+If failures repeat hourly, fix the pin rather than leaving the alert to fire on
+every run.
 
 ### 5.2 Make findings visible
 
@@ -830,7 +834,7 @@ Either way:
 
 ### 5.4 Phase 5 acceptance
 
-- [ ] A written policy exists for how and when the flake pin advances.
+- [x] A written policy exists for how and when the flake pin advances.
 - [ ] The first post-plan `nix flake update` has been reviewed and rebuilt on
       both hosts.
 - [ ] `pkgvuln` has produced at least one visible finding notification or state
