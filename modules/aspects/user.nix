@@ -15,6 +15,7 @@
         curl
         gh
         git
+        jq
         nodejs_26
         vim
       ];
