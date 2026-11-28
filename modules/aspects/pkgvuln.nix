@@ -62,9 +62,12 @@
         unitConfig.RequiresMountsFor = home;
         serviceConfig = {
           Type = "oneshot";
-          # RemainAfterExit keeps the unit active so it can be stopped and re-run
+          # Do NOT set RemainAfterExit here. A RemainAfterExit unit stays active
+          # after its main process exits, so the timer that triggers it sees the
+          # unit as still running: it fires once and then sits in the `running`
+          # substate with no next elapse, never triggering again. The reactivation
+          # target does not need it either: an inactive oneshot is started anew
           # when sysinit-reactivation.target is restarted.
-          RemainAfterExit = true;
           # The snapshot reads the user's Nix profiles, so it must run as that user.
           User = user;
           Group = "users";
