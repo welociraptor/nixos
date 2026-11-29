@@ -27,10 +27,6 @@ in
       aspects.devenv
       aspects.ghostty
       aspects.herdr
-      aspects.omnigraph
-      aspects.omnigraph-cluster
-      aspects.omnigraph-studio
-      aspects.k3s
       aspects.pi
       aspects.nono
       aspects.noctalia
