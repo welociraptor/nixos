@@ -82,8 +82,8 @@
       # in ate-system does not admit it, so allow the one client that pulls
       # actor images, atelet.
       #
-      # Push from the host with `kubectl -n ate-system port-forward
-      # svc/registry 5000:5000`; port-forward bypasses NetworkPolicy.
+      # Push from the host through the loopback tunnel below. A port-forward
+      # bypasses NetworkPolicy, so the registry can stay ClusterIP-only.
       services.k3s.manifests.agent-substrate-registry.content = [
         {
           apiVersion = "v1";
@@ -237,11 +237,34 @@
         }
       ];
 
-      # The k3s cluster is on demand, so the installer is wanted by k3s rather
-      # than by multi-user.target: starting k3s also ensures Substrate, while a
-      # machine that never starts the cluster never runs the installer. The
-      # check above makes a normal k3s restart a no-op once the control plane is
-      # in the cluster.
+      # k3s is on demand, so both units below are wanted by k3s rather than by
+      # multi-user.target: starting k3s also starts Substrate and the registry
+      # tunnel, while a machine that never starts the cluster runs neither.
+      #
+      # A systemd --user unit cannot order itself after a system unit, so this
+      # runs in the system manager with User= to get the k3s dependency while
+      # still giving the process the developer's identity and kubeconfig access.
+      systemd.services.agent-substrate-registry-tunnel = {
+        description = "Loopback push tunnel to the Agent Substrate registry";
+        wantedBy = [ "k3s.service" ];
+        requires = [ "k3s.service" ];
+        after = [ "k3s.service" ];
+        partOf = [ "k3s.service" ];
+        startLimitIntervalSec = 0;
+        environment.KUBECONFIG = "/etc/rancher/k3s/k3s.yaml";
+        serviceConfig = {
+          Type = "simple";
+          User = "welociraptor";
+          Group = "users";
+          SupplementaryGroups = [ "k3s" ];
+          ExecStart = "${pkgs.kubectl}/bin/kubectl -n ate-system port-forward --address 127.0.0.1 svc/registry 5000:5000";
+          Restart = "always";
+          RestartSec = 2;
+          NoNewPrivileges = true;
+          PrivateTmp = true;
+        };
+      };
+
       systemd.services.agent-substrate = {
         description = "Agent Substrate control plane installer";
         wantedBy = [ "k3s.service" ];
