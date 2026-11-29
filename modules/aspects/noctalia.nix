@@ -60,12 +60,18 @@
           wantedBy = [ "wayland-session@hyprland.desktop.target" ];
 
           # systemd gives user units a minimal PATH (coreutils, findutils, grep, sed,
-          # systemd) that does not include the system profile. Noctalia spawns commands
-          # by name - the pkgvuln plugin runs `pkgvuln-report` and `pkgvuln scan` via
-          # execvp - so without this they fail with "command not found". The default
-          # path is still appended by `enableDefaultPath`, so add the system profile
-          # rather than replacing it.
-          path = [ config.system.path ];
+          # systemd) that does not include either profile. Noctalia spawns commands by
+          # name: the pkgvuln plugin runs `pkgvuln-report` and `pkgvuln scan` via
+          # execvp, and the launcher execs a desktop entry's `Exec=freelens` directly.
+          # Applications installed in users.users.welociraptor.packages live in the
+          # per-user profile, not the system one, so both have to be on PATH. The
+          # default path is still appended by `enableDefaultPath`, so add these rather
+          # than replacing it. The service `path` option turns each entry into a
+          # `.../bin` directory itself, so the profile root is used here, not its bin.
+          path = [
+            config.system.path
+            "/etc/profiles/per-user/welociraptor"
+          ];
 
           serviceConfig = {
             Type = "notify";
