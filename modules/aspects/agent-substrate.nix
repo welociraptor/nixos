@@ -10,6 +10,10 @@
     let
       substrate = pkgs.callPackage ./agent-substrate/_package.nix { };
 
+      # Docker Distribution v3, pinned by the digest behind the upstream
+      # `registry:3` tag. It is a plain OCI registry, not part of k3s.
+      registryImage = "docker.io/library/registry:3@sha256:52b489ad8e6f40d1a676702e3ce398ec796ce38f08fbb786e1f324baa12d84b8";
+
       # `ate-setup --kind` checks Docker before deploying. With prebuilt images
       # and gVisor only, `docker info` is the only Docker command it runs, so
       # satisfy the check without starting a Docker daemon. Everything the
@@ -56,10 +60,14 @@
       install = pkgs.writeShellScript "agent-substrate-install" ''
         set -eu
         if ${config.services.k3s.package}/bin/k3s kubectl -n ate-system get deployment ate-controller >/dev/null 2>&1; then
-          echo "Agent Substrate is already installed; leaving the running control plane alone." >&2
-          exit 0
+          # Reconcile just the node daemon so an existing install picks up the
+          # registry endpoint in the patched kind overlay.
+          cd ${substrate.installSource}
+          exec ${substrate.tools}/bin/ate-setup deploy atelet \
+            --config ${installConfig} \
+            --no-report-defaults
         fi
-        cd ${substrate.source}
+        cd ${substrate.installSource}
         exec ${substrate.tools}/bin/ate-setup deploy ate-system \
           --config ${installConfig} \
           --no-report-defaults
@@ -67,6 +75,167 @@
     in
     {
       users.users.welociraptor.packages = [ substrate.kubectlAte ];
+
+      # A local Docker Distribution v3 registry. It is named `registry` in
+      # ate-system so the patched kind overlay's image rewrite is simply
+      # localhost:5000/... -> registry:5000/.... The default-deny NetworkPolicy
+      # in ate-system does not admit it, so allow the one client that pulls
+      # actor images, atelet.
+      #
+      # Push from the host with `kubectl -n ate-system port-forward
+      # svc/registry 5000:5000`; port-forward bypasses NetworkPolicy.
+      services.k3s.manifests.agent-substrate-registry.content = [
+        {
+          apiVersion = "v1";
+          kind = "Namespace";
+          metadata.name = "ate-system";
+        }
+        {
+          apiVersion = "v1";
+          kind = "PersistentVolumeClaim";
+          metadata = {
+            name = "registry-data";
+            namespace = "ate-system";
+          };
+          spec = {
+            accessModes = [ "ReadWriteOnce" ];
+            resources.requests.storage = "10Gi";
+          };
+        }
+        {
+          apiVersion = "apps/v1";
+          kind = "Deployment";
+          metadata = {
+            name = "registry";
+            namespace = "ate-system";
+            labels.app = "registry";
+          };
+          spec = {
+            replicas = 1;
+            strategy.type = "Recreate";
+            selector.matchLabels.app = "registry";
+            template = {
+              metadata.labels.app = "registry";
+              spec = {
+                containers = [
+                  {
+                    name = "registry";
+                    image = registryImage;
+                    imagePullPolicy = "IfNotPresent";
+                    ports = [
+                      {
+                        name = "http";
+                        containerPort = 5000;
+                        protocol = "TCP";
+                      }
+                    ];
+                    env = [
+                      {
+                        name = "REGISTRY_HTTP_ADDR";
+                        value = ":5000";
+                      }
+                      {
+                        name = "REGISTRY_STORAGE_FILESYSTEM_ROOTDIRECTORY";
+                        value = "/var/lib/registry";
+                      }
+                      {
+                        name = "REGISTRY_STORAGE_DELETE_ENABLED";
+                        value = "true";
+                      }
+                    ];
+                    volumeMounts = [
+                      {
+                        name = "data";
+                        mountPath = "/var/lib/registry";
+                      }
+                    ];
+                    readinessProbe = {
+                      httpGet = {
+                        path = "/v2/";
+                        port = "http";
+                      };
+                      initialDelaySeconds = 2;
+                      periodSeconds = 5;
+                    };
+                    livenessProbe = {
+                      httpGet = {
+                        path = "/v2/";
+                        port = "http";
+                      };
+                      initialDelaySeconds = 10;
+                      periodSeconds = 10;
+                    };
+                    resources = {
+                      requests = {
+                        cpu = "50m";
+                        memory = "64Mi";
+                      };
+                      limits.memory = "256Mi";
+                    };
+                    securityContext = {
+                      allowPrivilegeEscalation = false;
+                      capabilities.drop = [ "ALL" ];
+                    };
+                  }
+                ];
+                volumes = [
+                  {
+                    name = "data";
+                    persistentVolumeClaim.claimName = "registry-data";
+                  }
+                ];
+              };
+            };
+          };
+        }
+        {
+          apiVersion = "v1";
+          kind = "Service";
+          metadata = {
+            name = "registry";
+            namespace = "ate-system";
+            labels.app = "registry";
+          };
+          spec = {
+            selector.app = "registry";
+            ports = [
+              {
+                name = "http";
+                port = 5000;
+                targetPort = "http";
+                protocol = "TCP";
+              }
+            ];
+          };
+        }
+        {
+          apiVersion = "networking.k8s.io/v1";
+          kind = "NetworkPolicy";
+          metadata = {
+            name = "registry";
+            namespace = "ate-system";
+          };
+          spec = {
+            podSelector.matchLabels.app = "registry";
+            policyTypes = [ "Ingress" ];
+            ingress = [
+              {
+                from = [
+                  {
+                    podSelector.matchLabels.app = "atelet";
+                  }
+                ];
+                ports = [
+                  {
+                    protocol = "TCP";
+                    port = "http";
+                  }
+                ];
+              }
+            ];
+          };
+        }
+      ];
 
       # The k3s cluster is on demand, so the installer is wanted by k3s rather
       # than by multi-user.target: starting k3s also ensures Substrate, while a

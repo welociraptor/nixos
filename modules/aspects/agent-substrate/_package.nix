@@ -12,6 +12,18 @@ let
     hash = "sha256-8qZR+bOdCLEMBMFID/XQmZ7LwkyZUlRmHIsdSYd2q6k=";
   };
 
+  # The installer reads its manifests from this checkout. Keep the upstream
+  # kind profile, but use the cluster-local registry name this deployment
+  # actually creates: `registry` in the ate-system namespace, not kind's
+  # `kind-registry`.
+  installSource = pkgs.runCommandLocal "agent-substrate-source-${version}" { } ''
+    cp -a ${source} $out
+    chmod -R u+w $out
+    substituteInPlace $out/manifests/ate-install/kind/atelet/kustomization.yaml \
+      --replace-fail 'kind-registry:5000' 'registry:5000'
+    chmod -R a-w $out
+  '';
+
   # The upstream release stamps these. Match the release binaries so the
   # installer records and the CLI report the version the cluster runs.
   ldflags = [
@@ -42,7 +54,7 @@ let
   };
 in
 {
-  inherit source tools;
+  inherit installSource source tools;
 
   # Only the CLI belongs in the user profile. The installer runs from the
   # systemd service below, which needs the source checkout as its working
