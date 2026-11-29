@@ -30,6 +30,7 @@ in
       aspects.herdr
       aspects.logseq
       aspects.k3s
+      aspects.agent-substrate
       aspects.pi
       aspects.nono
       aspects.noctalia
