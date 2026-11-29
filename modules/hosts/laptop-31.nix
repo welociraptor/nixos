@@ -32,6 +32,7 @@ in
       aspects.omnigraph-studio
       aspects.k3s
       aspects.pi
+      aspects.nono
       aspects.noctalia
       aspects.pkgvuln
 

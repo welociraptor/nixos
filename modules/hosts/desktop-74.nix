@@ -29,6 +29,7 @@ in
       aspects.herdr
       aspects.logseq
       aspects.pi
+      aspects.nono
       aspects.noctalia
       aspects.pkgvuln
 

@@ -1,0 +1,153 @@
+{
+  // Pi coding agent, sandboxed by nono on NixOS.
+  //
+  // The base policy is vendored from the reviewed nolabs-ai/pi 0.2.2 pack
+  // (pack file profiles/pi.json, sha256
+  // 165341179f5b2f5d8a7c01235059bef534e08d8592369c1987584776cd02e2c6) instead
+  // of `extends: "nolabs-ai/pi"`, so a rebuild never needs a `nono pull`
+  // bootstrap or a registry round trip. Re-diff this file against a newer pack
+  // release when bumping it by hand. Additions for this machine are marked
+  // "NixOS:".
+  //
+  // Run it with:
+  //
+  //   nono run --profile pi-nixos --allow-cwd -- pi
+  //
+  // `--allow-cwd` confirms the workdir.access grant below without a prompt.
+  // `nono why --self --path <path> --op <read|write>` explains a denial from
+  // inside the sandbox. Pulling nolabs-ai/pi is not required for this profile;
+  // it only adds the pack's in-agent denial-diagnostic extension.
+
+  "extends": "default",
+
+  "meta": {
+    "name": "pi-nixos",
+    "version": "1.0.0",
+    "description": "Pi Coding Agent on NixOS (from nolabs-ai/pi 0.2.2) with Nix runtime access"
+  },
+
+  "groups": {
+    "include": [
+      "node_runtime",
+      "rust_runtime",
+      "python_runtime",
+      "user_caches_linux",
+      "linux_sysfs_read",
+      // NixOS: the load-bearing grant. It covers /nix/store,
+      // /run/current-system/sw, /etc/profiles/per-user, ~/.nix-profile and the
+      // per-user nix profile, which is where every binary and Node runtime
+      // dependency lives. Without it `nono run ... -- pi` exits 127. Verified
+      // here: `nix eval`, `nix build`, `nix flake metadata` and `pi list` all
+      // work under this profile, so no extra `--read /nix/store`, `/etc/nix` or
+      // daemon-socket grant is needed (Landlock does not mediate pathname
+      // AF_UNIX connects by default).
+      "nix_runtime",
+      "git_config",
+      "unlink_protection"
+    ]
+  },
+
+  "security": {
+    // The sandbox may not signal processes outside its session, and pi cannot
+    // ask the supervisor for more capability mid-run.
+    "signal_mode": "isolated",
+    "capability_elevation": false
+  },
+
+  "filesystem": {
+    "allow": [
+      // Pi's agent directory: settings.json, auth.json, models, sessions,
+      // themes, extensions and the .pi/agent/npm tree. Pi writes to all of it.
+      "$HOME/.pi"
+    ],
+    "read": [
+      // Shared Agent Skills location pi scans next to ~/.pi/agent/skills.
+      "$HOME/.agents/skills"
+      // Optional: `gh` in the sandbox. This also exposes the OAuth token in
+      // ~/.config/gh/hosts.yml to the agent; prefer the `github` credential
+      // route below (and GH_TOKEN) when that matters.
+      // "$HOME/.config/gh",
+      // Optional: direnv's allow-list state for projects that use it. The
+      // cache itself is already writable through user_caches_linux.
+      // "$HOME/.local/share/direnv"
+    ]
+  },
+
+  "network": {
+    // Pi reaches model providers directly: auth.json in ~/.pi, or provider
+    // environment variables. To keep real keys out of the sandbox instead,
+    // list a route below in "credentials" and nono injects a phantom token,
+    // swapping the real key in the proxy. Store it with
+    //   secret-tool store --label="nono: OPENAI_API_KEY" \
+    //     service nono username OPENAI_API_KEY target default
+    // or, without a Secret Service daemon, change credential_key to an
+    // `env://OPENAI_API_KEY` (or `file://...`) reference.
+    "block": false,
+    "credentials": [],
+    "custom_credentials": {
+      "openai": {
+        "upstream": "https://api.openai.com/v1",
+        "credential_key": "OPENAI_API_KEY",
+        "inject_header": "Authorization",
+        "credential_format": "Bearer {}",
+        "env_var": "OPENAI_API_KEY"
+      },
+      "anthropic": {
+        "upstream": "https://api.anthropic.com",
+        "credential_key": "ANTHROPIC_API_KEY",
+        "inject_header": "x-api-key",
+        "credential_format": "{}",
+        "env_var": "ANTHROPIC_API_KEY"
+      },
+      "gemini": {
+        "upstream": "https://generativelanguage.googleapis.com",
+        "credential_key": "GOOGLE_API_KEY",
+        "inject_header": "x-goog-api-key",
+        "credential_format": "{}",
+        "env_var": "GEMINI_API_KEY"
+      },
+      "github": {
+        "upstream": "https://api.github.com",
+        "credential_key": "GITHUB_TOKEN",
+        "inject_header": "Authorization",
+        "credential_format": "token {}",
+        "env_var": "GITHUB_TOKEN"
+      },
+      "gitlab": {
+        "upstream": "https://gitlab.com/api",
+        "credential_key": "GITLAB_TOKEN",
+        "inject_header": "Authorization",
+        "credential_format": "Bearer {}",
+        "env_var": "GITLAB_TOKEN"
+      }
+    }
+  },
+
+  "workdir": {
+    "access": "readwrite"
+  },
+
+  "open_urls": {
+    "allow_origins": [
+      "https://auth.openai.com",
+      "https://claude.ai",
+      "https://github.com"
+    ],
+    "allow_localhost": true
+  },
+
+  // Browser-based provider login (`pi auth login`) launches the host browser
+  // through nono instead of running it inside the sandbox.
+  "allow_launch_services": true,
+
+  "rollback": {
+    "exclude_patterns": [
+      "node_modules",
+      ".next",
+      "__pycache__",
+      "target",
+      ".pi"
+    ],
+    "exclude_globs": [ "*.tmp.[0-9]*.[0-9]*" ]
+  }
+}
