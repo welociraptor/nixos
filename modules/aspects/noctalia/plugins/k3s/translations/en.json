@@ -1,0 +1,4 @@
+{
+  "settings.interval.label": "Refresh interval",
+  "settings.interval.description": "Seconds between reads of the k3s unit state. The panel polls at the same rate while it is open."
+}

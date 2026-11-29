@@ -1,6 +1,7 @@
 {
   inputs,
   config,
+  lib,
   ...
 }:
 let
@@ -28,9 +29,11 @@ in
       aspects.ghostty
       aspects.herdr
       aspects.logseq
+      aspects.k3s
       aspects.pi
       aspects.nono
       aspects.noctalia
+      aspects.noctalia-plugin-k3s
       aspects.pkgvuln
 
       inputs.hjem.nixosModules.default
@@ -62,6 +65,21 @@ in
       '';
       clobber = true;
     };
+
+    # k3s is an on-demand development cluster on this host, not a boot
+    # dependency. The aspect installs the full k3s service; this removes it
+    # from `multi-user.target`, so neither boot nor `nixos-rebuild switch`
+    # starts it until it is asked for:
+    #
+    #   sudo systemctl start k3s
+    #   sudo systemctl stop k3s
+    #
+    # Only `wantedBy` is cleared: once started, the unit's own Restart=always
+    # and its ordering/dependencies still apply, and an explicit stop is not
+    # undone. The admin kubeconfig at /etc/rancher/k3s/k3s.yaml and the
+    # KUBECONFIG environment variable from the k3s aspect therefore only
+    # become usable while the cluster is running.
+    systemd.services.k3s.wantedBy = lib.mkForce [ ];
 
     # The first NixOS release installed on this machine. Never change it:
     # later releases migrate application data assuming this value.

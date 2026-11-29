@@ -1,0 +1,29 @@
+id          = "welociraptor/k3s"
+name        = "k3s"
+version     = "1.0.0"
+# 24 = direct-argv runAsync; the rest of the API used here is older.
+plugin_api  = 24
+author      = "welociraptor"
+license     = "MIT"
+icon        = "server"
+description = "Start, stop and watch the on-demand k3s cluster."
+dependencies = ["k3s", "systemctl"]
+
+[[setting]]
+key             = "interval"
+type            = "int"
+label_key       = "settings.interval.label"
+description_key = "settings.interval.description"
+default         = 5
+min             = 2
+max             = 60
+
+[[widget]]
+id    = "status"
+entry = "widget.luau"
+
+[[panel]]
+id     = "details"
+entry  = "panel.luau"
+width  = 440
+height = 400
