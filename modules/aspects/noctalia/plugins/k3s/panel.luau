@@ -17,11 +17,20 @@ local KUBECONFIG = "/etc/rancher/k3s/k3s.yaml"
 local PROPERTIES = "LoadState,ActiveState,SubState,Result,ActiveEnterTimestamp,ActiveEnterTimestampMonotonic"
 
 local STATUS_STALL_MS = 10000
+local STATUS_TIMEOUT_MS = 10000
 local NODES_STALL_MS = 10000
+-- `k3s kubectl` can wait for the API right after a start.
+local NODES_TIMEOUT_MS = 30000
 
 -- A cold start can legitimately take a while. This only frees the buttons if
 -- runAsync never calls back; it cannot cancel the queued systemd job.
 local ACTION_STALL_MS = 180000
+-- Noctalia's runAsync defaults to a 5s capture timeout. The k3s start job took
+-- about 8s on this host, so the default killed the systemctl client and
+-- reported failure while systemd went on to start the unit. 60s is the
+-- maximum runAsync accepts, and it is still a client-side bound: a slower job
+-- keeps running and the status poll reports its real outcome.
+local ACTION_TIMEOUT_MS = 60000
 
 local GLYPH = {
   active = "server",
@@ -198,7 +207,10 @@ local function readNodes()
     { "env", "KUBECONFIG=" .. KUBECONFIG, "k3s", "kubectl", "get", "nodes", "-o", "json" },
     function(result)
       nodesBusy = false
-      if result.exitCode ~= 0 then
+      if result.timedOut then
+        nodes = nil
+        nodesFailure = "kubectl timed out"
+      elseif result.exitCode ~= 0 then
         nodes = nil
         nodesFailure = trim(result.stderr)
       else
@@ -227,7 +239,8 @@ local function readNodes()
         end
       end
       draw()
-    end
+    end,
+    NODES_TIMEOUT_MS
   )
 
   if not started then
@@ -248,7 +261,10 @@ local function readStatus()
     { "systemctl", "--no-pager", "show", UNIT, "--property=" .. PROPERTIES },
     function(result)
       statusBusy = false
-      if result.exitCode ~= 0 then
+      if result.timedOut then
+        info = nil
+        failure = "systemctl show timed out"
+      elseif result.exitCode ~= 0 then
         info = nil
         failure = trim(result.stderr)
       else
@@ -264,7 +280,8 @@ local function readStatus()
         nodesFailure = nil
       end
       draw()
-    end
+    end,
+    STATUS_TIMEOUT_MS
   )
 
   if not started then
@@ -441,13 +458,18 @@ local function runAction(verb)
 
   local started = noctalia.runAsync({ "systemctl", verb, UNIT }, function(result)
     action = nil
-    if result.exitCode ~= 0 then
+    if result.timedOut then
+      actionFailure = string.format(
+        "systemctl %s did not finish within 60s; the status below will show the result",
+        verb
+      )
+    elseif result.exitCode ~= 0 then
       actionFailure = string.format("systemctl %s failed: %s", verb, trim(result.stderr))
       noctalia.notifyError("k3s: systemctl " .. verb .. " failed", actionFailure)
     end
     refresh()
     draw()
-  end)
+  end, ACTION_TIMEOUT_MS)
 
   if not started then
     action = nil

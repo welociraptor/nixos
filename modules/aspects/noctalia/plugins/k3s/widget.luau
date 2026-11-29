@@ -4,8 +4,8 @@
 -- The unit is deliberately not enabled at boot, so the widget is the usual way
 -- to start it. State comes from `systemctl show` (read-only, no polkit); the
 -- panel's start/stop buttons go through systemctl and are authorised by the
--- narrow polkit rule in the k3s aspect. `runAsync` takes an argv, so none of
--- this is shell-parsed.
+-- narrow polkit rule in the noctalia-plugin-k3s aspect. `runAsync` takes an
+-- argv, so none of this is shell-parsed.
 --
 -- Presentation is imperative (`setGlyph`/`setText`) because the bar only has
 -- one glyph and a short state word; the tooltip and the panel carry the detail.
@@ -21,6 +21,7 @@ local PROPERTIES = "LoadState,ActiveState,SubState,Result,ActiveEnterTimestamp"
 -- `systemctl show` is a local read. Ten seconds is far beyond its normal run
 -- and only exists so a wedged call cannot keep `busy` set forever.
 local STALL_MS = 10000
+local STATUS_TIMEOUT_MS = 10000
 
 local VIEW = {
   active = { glyph = "server", color = "primary", text = "on" },
@@ -136,7 +137,10 @@ local function refresh()
     { "systemctl", "--no-pager", "show", UNIT, "--property=" .. PROPERTIES },
     function(result)
       busy = false
-      if result.exitCode ~= 0 then
+      if result.timedOut then
+        info = nil
+        failure = "systemctl show timed out"
+      elseif result.exitCode ~= 0 then
         info = nil
         failure = trim(result.stderr)
       else
@@ -144,7 +148,8 @@ local function refresh()
         failure = nil
       end
       render()
-    end
+    end,
+    STATUS_TIMEOUT_MS
   )
 
   if not started then
