@@ -6,6 +6,19 @@
   # packaged k3s only exposes kubectl as a subcommand.
   flake.modules.nixos.k3s =
     { pkgs, ... }:
+    let
+      # The Freelens AppImage runs inside appimageTools' bubblewrap sandbox,
+      # which builds /etc from a fixed allowlist (passwd, ssl, fonts, ...).
+      # /etc/rancher is not on that list, so the admin kubeconfig is invisible
+      # to the app even though KUBECONFIG points at it. Bind the k3s directory
+      # through so the config, and the certificates it references, stay the
+      # live files k3s manages rather than a stale copy.
+      freelens = pkgs.freelens-bin.overrideAttrs (prev: {
+        extraBwrapArgs = (prev.extraBwrapArgs or [ ]) ++ [
+          "--ro-bind-try /etc/rancher/k3s /etc/rancher/k3s"
+        ];
+      });
+    in
     {
       services.k3s = {
         enable = true;
@@ -30,12 +43,24 @@
       users.groups.k3s = { };
       users.users.welociraptor = {
         extraGroups = [ "k3s" ];
-        packages = [ pkgs.kubectl ];
+        packages = [
+          pkgs.kubectl
+          freelens
+        ];
       };
 
       # kubectl reads ~/.kube/config by default, but k3s owns its kubeconfig
       # in /etc, so point kubectl at it rather than duplicating the
       # credentials.
       environment.sessionVariables.KUBECONFIG = "/etc/rancher/k3s/k3s.yaml";
+
+      # Freelens does not read KUBECONFIG when building its cluster list: it
+      # watches ~/.kube (and its own kubeconfigs directory) instead. Give it a
+      # symlink to the k3s kubeconfig there; the sandbox bind above makes the
+      # target readable inside the app.
+      systemd.tmpfiles.rules = [
+        "d /home/welociraptor/.kube 0755 welociraptor users - -"
+        "L+ /home/welociraptor/.kube/config - welociraptor users - /etc/rancher/k3s/k3s.yaml"
+      ];
     };
 }
