@@ -39,14 +39,6 @@ cve = ["CVE-2021-26720"]
 comment = """Debian packaging bug: avahi-daemon-check-dns.sh from the Debian
 package, which NixOS does not ship. Not upstream avahi."""
 
-# --- the advisory does not describe this code -------------------------------
-
-["game-music-emu-0.6.5"]
-cve = ["CVE-2026-0016", "CVE-2026-0017", "CVE-2026-0018"]
-comment = """NVD files these under product game_music_emu / vendor libgme, but
-the text describes Android's BiometricService.java (fingerprint unlock). No
-vendor constraint can express this, so it is whitelisted instead."""
-
 # --- Windows-only advisories ------------------------------------------------
 
 ["python3.14-mako-1.4.1"]
