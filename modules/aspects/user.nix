@@ -13,6 +13,7 @@
       packages = with pkgs; [
         bat
         curl
+        entr
         gh
         git
         jq

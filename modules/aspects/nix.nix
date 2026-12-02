@@ -35,8 +35,7 @@
         randomizedDelaySec = "10m";
         persistent = true;
         allowReboot = false;
-        operation =
-          if config.networking.hostName == "laptop-31" then "boot" else "switch";
+        operation = if config.networking.hostName == "laptop-31" then "boot" else "switch";
       };
 
       # nixos-upgrade.service has no alerting of its own. OnFailure starts this
