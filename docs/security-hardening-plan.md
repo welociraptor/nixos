@@ -135,22 +135,19 @@ Useful commands for re-validating the snapshot are in section 9.
 
 Target: one normal rebuild per host, no boot-path changes.
 
-### 1.1 Make the firewall explicit and verify k3s exposure
+### 1.1 Make the firewall explicit and verify k3s exposure — done
 
 **Where:** `modules/aspects/network.nix`.
 
-**Change:**
+Implemented: `networking.firewall.enable = true;` is now stated explicitly in the
+network aspect (both hosts import it), so no future module can silently turn the
+firewall off. No ports are opened: the NixOS k3s module deliberately opens nothing,
+and no service on these hosts needs a LAN listener. The k3s cluster now lives on
+`desktop-74` (on-demand, not started at boot), not the laptop.
 
-```nix
-networking.firewall.enable = true;
-```
-
-The default is already `true`, but an aspect that owns networking should state
-it so a future module cannot silently change it. Do **not** add k3s ports
-blindly: the NixOS k3s module deliberately opens nothing, and the current
-laptop only needs the API for local/in-cluster clients. If the laptop must be
-reachable over LAN for agents, add explicit `allowedTCPPorts` with a comment
-naming the peer, not a trusted-interface shortcut.
+Do **not** add k3s ports blindly: if `desktop-74` must be reachable over LAN for
+agents, add explicit `allowedTCPPorts` with a comment naming the peer, not a
+trusted-interface shortcut.
 
 **Verify:**
 
@@ -159,8 +156,8 @@ sudo nft list ruleset | head -40
 ss -tlnp
 ```
 
-On `laptop-31`, confirm whether `:6443` is reachable from another host on the
-LAN. If it is, either accept it explicitly or add a restrictive rule.
+On `desktop-74`, confirm whether `:6443` is reachable from another host on the
+LAN while k3s is running. If it is, either accept it explicitly or add a restrictive rule.
 
 **Rollback:** revert the line.
 
@@ -373,6 +370,7 @@ and the Pi closure contains `nodejs-24.22.2` with `brotli-1.2.1-lib`.
 
 ### 1.10 Phase 1 acceptance
 
+- [x] `networking.firewall.enable = true;` is stated explicitly in `modules/aspects/network.nix` and evaluates to `true` on both hosts.
 - [ ] `nix flake check` passes.
 - [ ] Both hosts rebuild with `nixos-rebuild switch`.
 - [ ] No new TCP listeners appear (`ss -tlnp`).
