@@ -40,6 +40,11 @@
           # Beta API versions are disabled in DefaultAPIResourceConfigSource even
           # when their feature gate is on, so the version needs enabling too.
           "--kube-apiserver-arg=runtime-config=certificates.k8s.io/v1beta1=true"
+          # k3s 1.37 ships a gateway-api-crd addon, but the packaged build does
+          # not include its static chart, so the addon's install job retries a
+          # 404 forever. Nothing here uses Gateway API, and its CRDs were
+          # installed by hand before, so turn the addon off.
+          "--disable=gateway-api-crd"
           "--kubelet-arg=feature-gates=PodCertificateRequest=true,ClusterTrustBundle=true,ClusterTrustBundleProjection=true"
         ];
       };
